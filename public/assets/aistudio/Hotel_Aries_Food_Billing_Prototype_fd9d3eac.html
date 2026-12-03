@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#173b32">
+<title>Hotel Aries Food Billing</title>
+<style>
+:root{--green:#173b32;--gold:#d7ad62;--bg:#f4f5f1;--card:#fff;--muted:#68736d}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:#17231e}
+header{background:var(--green);color:white;padding:18px 16px;position:sticky;top:0;z-index:3;box-shadow:0 2px 8px #0002}
+header h1{font-size:20px;margin:0}header p{margin:4px 0 0;color:#dce7df;font-size:12px}
+main{max-width:900px;margin:auto;padding:14px}.panel{background:var(--card);border-radius:14px;padding:14px;margin-bottom:13px;box-shadow:0 1px 5px #10251b12}
+h2{font-size:16px;margin:0 0 10px;color:var(--green)}label{font-size:12px;color:var(--muted);display:block;margin-bottom:5px}
+input,select,button{font:inherit}input,select{width:100%;padding:10px;border:1px solid #d5ddd7;border-radius:9px;background:white}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tabs{display:flex;gap:7px;overflow:auto;padding:2px 0 10px}
+.tabs button{white-space:nowrap;border:1px solid #d5ddd7;background:#fff;color:var(--green);padding:8px 11px;border-radius:20px;font-size:13px}
+.tabs button.active{background:var(--green);color:#fff;border-color:var(--green)}
+.foodlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:9px}
+.food{border:1px solid #e0e6e1;border-radius:11px;padding:10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.food strong{font-size:13px;display:block}.food small{color:var(--muted)}
+.food button,.primary{background:var(--green);color:#fff;border:0;border-radius:8px;padding:8px 11px}
+.secondary{background:#edf2ee;color:var(--green);border:1px solid #d5ddd7;border-radius:8px;padding:8px 10px}
+.danger{background:#fff0ee;color:#a32d20;border:1px solid #f2cbc5;border-radius:8px;padding:7px}
+.cartrow{display:grid;grid-template-columns:1fr 64px 75px 32px;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid #edf0ed;font-size:13px}
+.cartrow input{padding:6px;text-align:center}.total{font-size:20px;font-weight:750;text-align:right;color:var(--green);padding-top:12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button{flex:1;min-width:125px}
+.muted{color:var(--muted);font-size:12px}.saved{padding:9px 0;border-bottom:1px solid #eee;font-size:13px}
+.rateedit{display:grid;grid-template-columns:1fr 85px;gap:8px;align-items:center;margin:7px 0}.rateedit input{padding:7px}
+.hide{display:none!important}
+@media(max-width:480px){.row{grid-template-columns:1fr 1fr}.cartrow{grid-template-columns:1fr 55px 68px 28px}.cartrow strong{font-size:12px}}
+@media print{header,.noprint,.panel:not(.billpanel){display:none!important}body{background:white}.panel{box-shadow:none}.billpanel{display:block!important}}
+</style></head>
+<body>
+<header><h1>Hotel Aries Food Billing</h1><p>Hotel Aries Pushkar · Food & Room Billing</p></header>
+<main>
+<section class="panel noprint">
+<h2>बिल की जानकारी</h2>
+<div class="row">
+<div><label>Room Number</label><select id="room"></select></div>
+<div><label>Guest Name (वैकल्पिक)</label><input id="guest" placeholder="Guest name"></div>
+</div>
+<div class="row" style="margin-top:10px">
+<div><label>नया Room जोड़ें</label><input id="newroom" placeholder="जैसे 110"></div>
+<div style="display:flex;align-items:end"><button class="secondary" style="width:100%" onclick="addRoom()">+ Add Room</button></div>
+</div>
+</section>
+<section class="panel noprint">
+<h2>खाने का सामान चुनें</h2>
+<div class="tabs" id="tabs"></div>
+<div id="foods" class="foodlist"></div>
+</section>
+<section class="panel billpanel">
+<h2>बिल / Order</h2>
+<div id="billmeta" class="muted"></div>
+<div id="cart"><p class="muted">अभी कोई item नहीं जोड़ा गया है।</p></div>
+<div class="total">Total: ₹<span id="total">0</span></div>
+<div class="actions noprint">
+<button class="primary" onclick="saveBill()">बिल Save करें</button>
+<button class="primary" onclick="shareBill()">WhatsApp Share</button>
+<button class="secondary" onclick="window.print()">Print / PDF</button>
+<button class="danger" onclick="clearCart()">Clear Bill</button>
+</div>
+<p class="muted noprint">WhatsApp पर भेजने के लिए इंटरनेट चाहिए। बिल बनाना और सेव करना इस डिवाइस के ब्राउज़र में होता है।</p>
+</section>
+<section class="panel noprint">
+<h2>Saved Bills</h2><div id="saved"></div>
+</section>
+<section class="panel noprint">
+<h2>Menu Rate Edit</h2>
+<p class="muted">किसी भी item का नया rate बदलें। बदलाव इसी डिवाइस में सेव रहेगा।</p>
+<div class="row"><input id="rateSearch" placeholder="Item खोजें..." oninput="renderRates()"><button class="secondary" onclick="resetRates()">Menu के मूल Rate वापस करें</button></div>
+<div id="rates" style="margin-top:10px;max-height:360px;overflow:auto"></div>
+</section>
+<p class="muted" style="text-align:center">Prototype · डेटा इसी ब्राउज़र/डिवाइस में सेव होता है। समय-समय पर Print/PDF से बैकअप रखें।</p>
+</main>
+<script>
+const original = {
+"Paneer Vegetables":{"Matar Paneer":200,"Paneer Butter Masala":200,"Palak Paneer":200,"Kadai Paneer":250,"Shahi Paneer":250,"Paneer Korma":290},
+"Aloo Vegetables":{"Jeera Aloo":130,"Aloo Matar":140,"Dum Aloo":180,"Aloo Chhola":180,"Aloo Gobhi":140,"Aloo Began":200},
+"Hot & Cold Drinks":{"Masala Tea":30,"Mint Tea":30,"Black Tea":30,"Lemon Tea":30,"Ginger Lemon Honey Tea":40,"Hot Milk":40,"Hot Chocolate":60,"Cold Coffee":80,"Milk Coffee":40,"Black Coffee":40,"Espresso Coffee":100,"Cappuccino Coffee":100,"Coffee Latte":100,"Cock / Sprite / Soda / Fanta":60,"Mineral Water":30,"Lemon Water":40,"Butter Milk":40},
+"Shake & Lassi":{"Plain Lassi":80,"Mango / Banana Lassi":150,"All Shake":150},
+"Breakfast":{"Continental Breakfast":200,"Spanish Breakfast":200,"Indian Breakfast":250,"Special Breakfast":250,"Poha":80,"Aloo Paratha":80,"Upma":100,"Chhola Bhatura":180,"Paneer Paratha":200,"Cheese Paratha":120,"Puri Bhaji":160,"Bread Pakora":90,"Veg. Cutlet":150,"Cheese Cutlet":200,"Samosa":80,"Butter Tikiya":70},
+"Soup":{"Tomato Soup":150,"Veg. Soup":150,"Mushroom Soup":180,"Creamy Veg. Soup":180,"Hot & Sour Soup":180,"Manchow Soup":200,"Minestrone Soup":200},
+"Porridge & Pancake":{"Plain Porridge":150,"Banana Porridge":180,"Mixed Fruit Porridge":200,"Chocolate Porridge":200,"Plain Pancake":120,"Lemon Pancake":140,"Banana Honey Pancake":180,"Chocolate Pancake":200,"Nutella Pancake":250,"Muesli with Fruit Curd & Honey":250,"Cornflakes with Fruit Milk":280,"Cornflakes with Fruit & Curd":200},
+"Snacks":{"Vegetable Pakoda":150,"Onion & Mushroom Pakoda":200,"Finger chips":150,"French Fry":150,"Paneer Pakoda":180,"Spinach Pakora":160,"Plain Mashed Potato":150,"Peanut Masala":140,"Honey Chilli Potato":200,"Mix Namkin Chaat":160},
+"Pizza":{"Classic Cheese Pizza":500,"Cheese & Garlic Pizza":500,"Margherita Pizza - Cheese & Tomato":500,"Onion Capsicum Pizza":500,"Vegetable Pizza":500,"Al Fanghi Pizza":500},
+"Chinese Food":{"Veg Chowmein":150,"Veg Fried Rice":140,"Mushroom Fried Rice":180,"Chilli Paneer":200,"Veg Manchurian":200,"Maggi":150},
+"Pasta":{"Cheese Tomato Sauce Pasta":200,"Vegetable Pasta":200,"Pasta with Mushroom":250,"White Veg. Pasta":200,"White Pasta":200,"Red Pasta":200},
+"Desserts":{"Rice Pudding":160,"Chocolate Ball":120,"Banana Filter":120,"Gulab Jamun":160,"Chocolate chapati":80,"Nutella Naan":150,"Fruit Custard":150,"Malpua (2 pcs)":160,"Chocolate Ice Cream":120,"Vanilla Ice Cream":120},
+"Salad":{"Green Salad":80,"Russian Salad":180,"Israeli Salad":180,"Greek Salad":180},
+"Curd & Papad":{"Plain Curd":80,"Veg. Raita":100,"Bundi Raita":100,"Roasted Papad":30,"Fried Papad":50,"Masala Papad":80,"Pineapple Raita":140},
+"Rice":{"Plain Rice":90,"Jeera Rice":100,"Veg. Pulao":150,"Veg. Biryani":180,"Curd Fried Rice":140},
+"Indian Bread":{"Plain Chapati":15,"Puri":15,"Butter Chapati":20,"Missi Chapati":80,"Plain Naan":70,"Butter Naan":80,"Garlic Naan":80,"Stuff Naan":100,"Cheese Naan":120,"Plain Paratha":50},
+"Indian Food":{"Dal Fried":130,"Dal Tadka":150,"Dal Makhani":250,"Dal Khichadi":150,"Mix Veg. Curry":150,"Gatta Curry":180,"Sev Tomato":180,"Chana Masala":200,"Bhindi Masala":200,"Stuff Tomato":200,"Stuff Capsicum":200,"Mushroom Matar":250,"Kashmiri Veg.":250,"Malai Kofta":290,"Veg. Kofta":250,"Shahi Kofta":290,"Kaju Curry":300,"Navratan Korma":250,"Bhaji":160}
+};
+const clone=x=>JSON.parse(JSON.stringify(x));
+let menu=JSON.parse(localStorage.getItem("ariesMenu")||"null")||clone(original);
+let rooms=JSON.parse(localStorage.getItem("ariesRooms")||"null")||Array.from({length:9},(_,i)=>String(i+101));
+let cart=[],active=Object.keys(menu)[0],bills=JSON.parse(localStorage.getItem("ariesBills")||"[]");
+const money=n=>Number(n||0).toFixed(0);
+function persist(){localStorage.setItem("ariesMenu",JSON.stringify(menu));localStorage.setItem("ariesRooms",JSON.stringify(rooms));localStorage.setItem("ariesBills",JSON.stringify(bills))}
+function renderRooms(){let s=document.getElementById("room"),old=s.value;s.innerHTML=rooms.map(r=>`<option>${esc(r)}</option>`).join("");if(rooms.includes(old))s.value=old}
+function addRoom(){let v=document.getElementById("newroom").value.trim();if(!v)return;if(!rooms.includes(v))rooms.push(v);persist();renderRooms();document.getElementById("room").value=v;document.getElementById("newroom").value=""}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function renderTabs(){document.getElementById("tabs").innerHTML=Object.keys(menu).map(c=>`<button class="${c===active?"active":""}" onclick="choose('${esc(c)}')">${esc(c)}</button>`).join("")}
+function choose(c){active=c;renderTabs();renderFoods()}
+function renderFoods(){let list=menu[active]||{};document.getElementById("foods").innerHTML=Object.entries(list).map(([n,p])=>`<div class="food"><div><strong>${esc(n)}</strong><small>₹${money(p)}</small></div><button onclick="addItem('${esc(active)}','${esc(n)}')">+ Add</button></div>`).join("")}
+function addItem(c,n){let key=c+"||"+n,found=cart.find(x=>x.key===key);if(found)found.qty++;else cart.push({key,cat:c,name:n,price:Number(menu[c][n]),qty:1});renderCart()}
+function renderCart(){let el=document.getElementById("cart");if(!cart.length){el.innerHTML='<p class="muted">अभी कोई item नहीं जोड़ा गया है।</p>';document.getElementById("total").textContent="0";return}
+el.innerHTML=cart.map((x,i)=>`<div class="cartrow"><div><strong>${esc(x.name)}</strong><div class="muted">₹${money(x.price)} each</div></div><input aria-label="quantity" type="number" min="1" value="${x.qty}" onchange="qty(${i},this.value)"><div style="text-align:right">₹${money(x.qty*x.price)}</div><button class="danger" onclick="removeItem(${i})">×</button></div>`).join("");
+document.getElementById("total").textContent=money(cart.reduce((s,x)=>s+x.qty*x.price,0))}
+function qty(i,v){cart[i].qty=Math.max(1,parseInt(v)||1);renderCart()}function removeItem(i){cart.splice(i,1);renderCart()}function clearCart(){if(confirm("इस बिल के सभी items हटाएँ?")){cart=[];renderCart()}}
+function billText(b){return `HOTEL ARIES PUSHKAR\nFood Bill\nRoom: ${b.room}\nGuest: ${b.guest||"-"}\nDate: ${b.date}\n--------------------\n${b.items.map(x=>`${x.name}  x${x.qty}  ₹${money(x.qty*x.price)}`).join("\n")}\n--------------------\nTOTAL: ₹${money(b.total)}\nThank you!`}
+function currentBill(){return {id:Date.now(),room:document.getElementById("room").value,guest:document.getElementById("guest").value.trim(),date:new Date().toLocaleString("en-IN"),items:cart.map(x=>({...x})),total:cart.reduce((s,x)=>s+x.qty*x.price,0)}}
+function saveBill(){if(!cart.length){alert("पहले food items जोड़ें।");return}let b=currentBill();bills.unshift(b);persist();renderSaved();alert("बिल सेव हो गया।")}
+function shareBill(){if(!cart.length){alert("पहले food items जोड़ें।");return}let b=currentBill();let url="https://wa.me/?text="+encodeURIComponent(billText(b));window.open(url,"_blank")}
+function renderSaved(){let el=document.getElementById("saved");el.innerHTML=bills.length?bills.slice(0,30).map(b=>`<div class="saved"><strong>Room ${esc(b.room)}</strong> · ${esc(b.date)} · ₹${money(b.total)}<div class="actions"><button class="secondary" onclick="loadBill(${b.id})">Open</button><button class="secondary" onclick="shareSaved(${b.id})">WhatsApp</button><button class="danger" onclick="deleteBill(${b.id})">Delete</button></div></div>`).join(""):'<p class="muted">अभी कोई saved bill नहीं है।</p>'}
+function loadBill(id){let b=bills.find(x=>x.id===id);if(!b)return;document.getElementById("room").value=b.room;document.getElementById("guest").value=b.guest||"";cart=b.items.map(x=>({...x}));renderCart();window.scrollTo({top:0,behavior:"smooth"})}
+function shareSaved(id){let b=bills.find(x=>x.id===id);if(b)window.open("https://wa.me/?text="+encodeURIComponent(billText(b)),"_blank")}
+function deleteBill(id){if(confirm("Saved bill delete करें?")){bills=bills.filter(x=>x.id!==id);persist();renderSaved()}}
+function renderRates(){let q=document.getElementById("rateSearch").value.toLowerCase(),out=[];for(let c of Object.keys(menu))for(let [n,p] of Object.entries(menu[c]))if((c+" "+n).toLowerCase().includes(q))out.push(`<div class="rateedit"><div><strong>${esc(n)}</strong><div class="muted">${esc(c)}</div></div><input type="number" min="0" value="${p}" onchange="changeRate('${esc(c)}','${esc(n)}',this.value)"></div>`);document.getElementById("rates").innerHTML=out.join("")||'<p class="muted">कोई item नहीं मिला।</p>'}
+function changeRate(c,n,v){menu[c][n]=Math.max(0,Number(v)||0);persist();renderFoods()}
+function resetRates(){if(confirm("सभी rates menu के मूल rates पर वापस करें?")){menu=clone(original);persist();renderTabs();renderFoods();renderRates()}}
+document.getElementById("billmeta").textContent="Date: "+new Date().toLocaleString("en-IN");
+renderRooms();renderTabs();renderFoods();renderCart();renderSaved();renderRates();
+</script>
+</body></html>

@@ -1,0 +1,547 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Copy,
+  MessageCircle,
+  Minus,
+  Plus,
+  Printer,
+  Save,
+  Search,
+  ShoppingBag,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { Translations } from '../data/translations';
+import { CartLine, MenuItem, Room } from '../types/billing';
+import {
+  buildWhatsAppUrl,
+  copyTextToClipboard,
+  formatRupees,
+  formatWhatsAppBillText,
+  PrintableBillData,
+} from '../utils/billFormat';
+import { ConfirmDialog } from './ConfirmDialog';
+
+interface BillingViewProps {
+  rooms: Room[];
+  activeRoom: Room;
+  categoriesOrder: string[];
+  menu: MenuItem[];
+  cart: CartLine[];
+  t: Translations;
+  onChangeActiveRoom: (roomId: string) => void;
+  onUpdateRoomGuest: (roomId: string, guestName: string, guestPhone: string) => void;
+  onAddItemToCart: (item: MenuItem) => void;
+  onUpdateCartQty: (itemId: string, qty: number) => void;
+  onRemoveCartItem: (itemId: string) => void;
+  onClearCart: () => void;
+  onSaveBill: () => void;
+  onPrintBill: (bill: PrintableBillData) => void;
+  onNotify: (message: string) => void;
+}
+
+export const BillingView: React.FC<BillingViewProps> = ({
+  rooms,
+  activeRoom,
+  categoriesOrder,
+  menu,
+  cart,
+  t,
+  onChangeActiveRoom,
+  onUpdateRoomGuest,
+  onAddItemToCart,
+  onUpdateCartQty,
+  onRemoveCartItem,
+  onClearCart,
+  onSaveBill,
+  onPrintBill,
+  onNotify,
+}) => {
+  const [selectedCategory, setSelectedCategory] = useState<string>(categoriesOrder[0] || 'ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+
+  const qtyByItemId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const line of cart) {
+      map.set(line.itemId, line.qty);
+    }
+    return map;
+  }, [cart]);
+
+  const totalItems = useMemo(() => cart.reduce((s, l) => s + l.qty, 0), [cart]);
+  const totalAmount = useMemo(() => cart.reduce((s, l) => s + l.price * l.qty, 0), [cart]);
+
+  const activeCategory = categoriesOrder.includes(selectedCategory)
+    ? selectedCategory
+    : selectedCategory === 'ALL'
+      ? 'ALL'
+      : categoriesOrder[0] || 'ALL';
+
+  const visibleItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      return menu.filter(
+        (item) =>
+          item.name.toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q)
+      );
+    }
+    if (activeCategory === 'ALL') {
+      return menu;
+    }
+    return menu.filter((item) => item.category === activeCategory);
+  }, [menu, searchQuery, activeCategory]);
+
+  const liveBillData: PrintableBillData = useMemo(
+    () => ({
+      roomName: activeRoom.name,
+      guestName: activeRoom.guestName,
+      guestPhone: activeRoom.guestPhone,
+      createdAt: new Date().toISOString(),
+      items: cart,
+      total: totalAmount,
+    }),
+    [activeRoom.name, activeRoom.guestName, activeRoom.guestPhone, cart, totalAmount]
+  );
+
+  const whatsAppUrl = useMemo(
+    () => (cart.length > 0 ? buildWhatsAppUrl(liveBillData) : '#'),
+    [cart.length, liveBillData]
+  );
+
+  const handleCopyText = async () => {
+    if (cart.length === 0) return;
+    const text = formatWhatsAppBillText(liveBillData);
+    const ok = await copyTextToClipboard(text);
+    onNotify(ok ? 'Bill text copied for WhatsApp.' : 'Unable to copy bill text.');
+  };
+
+  const renderCartBody = () => (
+    <div className="flex flex-col h-full">
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#edf0ed]">
+        <div>
+          <h2 className="text-base font-bold text-[#14221d]">
+            {t.currentBill} · {t.roomLabel} {activeRoom.name}
+          </h2>
+          <p className="text-xs text-[#5b6962]">
+            {activeRoom.guestName ? activeRoom.guestName : 'Hotel Aries Pushkar'} ·{' '}
+            <span className="tabular-nums">
+              {totalItems} {t.itemsCount}
+            </span>
+          </p>
+        </div>
+        {cart.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setConfirmClearOpen(true)}
+            className="min-h-[40px] px-2.5 rounded-lg text-xs font-medium text-[#a32d20] hover:bg-[#fff0ee] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            {t.clearBill}
+          </button>
+        )}
+      </div>
+
+      {/* Cart Items */}
+      <div className="flex-1 overflow-y-auto py-2 divide-y divide-[#edf0ed] max-h-[46vh] lg:max-h-[48vh]">
+        {cart.length === 0 ? (
+          <p className="py-10 text-center text-sm text-[#5b6962] px-4">{t.emptyCartHint}</p>
+        ) : (
+          cart.map((line) => (
+            <div key={line.itemId} className="py-3 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-[#14221d] truncate">{line.name}</p>
+                <p className="text-xs text-[#5b6962] font-mono tabular-nums">
+                  ₹{formatRupees(line.price)} × {line.qty}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onUpdateCartQty(line.itemId, line.qty - 1)}
+                  aria-label={`Decrease quantity of ${line.name}`}
+                  className="min-h-[38px] min-w-[38px] rounded-lg border border-[#dfe5e0] bg-[#f5f6f2] text-[#14221d] flex items-center justify-center hover:bg-[#edf3ef] active:scale-95 transition-transform"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <input
+                  type="number"
+                  min={1}
+                  aria-label={`Quantity of ${line.name}`}
+                  value={line.qty}
+                  onChange={(e) => {
+                    const val = parseInt(e.target.value, 10);
+                    if (!Number.isNaN(val) && val >= 1) {
+                      onUpdateCartQty(line.itemId, val);
+                    }
+                  }}
+                  className="w-11 min-h-[38px] text-center font-mono text-sm font-semibold tabular-nums rounded-lg border border-[#dfe5e0] bg-white focus:outline-none focus:border-[#173b32]"
+                />
+                <button
+                  type="button"
+                  onClick={() => onUpdateCartQty(line.itemId, line.qty + 1)}
+                  aria-label={`Increase quantity of ${line.name}`}
+                  className="min-h-[38px] min-w-[38px] rounded-lg border border-[#dfe5e0] bg-[#f5f6f2] text-[#14221d] flex items-center justify-center hover:bg-[#edf3ef] active:scale-95 transition-transform"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="w-16 text-right font-mono text-sm font-semibold text-[#14221d] tabular-nums shrink-0">
+                ₹{formatRupees(line.price * line.qty)}
+              </div>
+              <button
+                type="button"
+                onClick={() => onRemoveCartItem(line.itemId)}
+                aria-label={`Remove ${line.name}`}
+                className="min-h-[38px] min-w-[34px] rounded-lg text-[#7d8a83] hover:text-[#a32d20] hover:bg-[#fff0ee] flex items-center justify-center transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Total & Actions */}
+      <div className="pt-3 border-t border-[#dfe5e0] space-y-3">
+        <div className="flex items-baseline justify-between">
+          <span className="text-sm font-medium text-[#5b6962]">{t.total}</span>
+          <span className="text-2xl font-bold font-mono tabular-nums text-[#173b32]">
+            ₹{formatRupees(totalAmount)}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={cart.length === 0}
+            onClick={() => {
+              onSaveBill();
+              setMobileSheetOpen(false);
+            }}
+            className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#173b32] text-white text-sm font-semibold hover:bg-[#112c25] disabled:opacity-45 disabled:pointer-events-none active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <Save className="w-4 h-4" />
+            {t.saveBill}
+          </button>
+
+          {cart.length > 0 ? (
+            <a
+              href={whatsAppUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#1f6e43] text-white text-sm font-semibold hover:bg-[#185936] active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap"
+            >
+              <MessageCircle className="w-4 h-4" />
+              {t.shareWhatsApp}
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#1f6e43] text-white text-sm font-semibold opacity-45 pointer-events-none inline-flex items-center justify-center gap-2 whitespace-nowrap"
+            >
+              <MessageCircle className="w-4 h-4" />
+              {t.shareWhatsApp}
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={cart.length === 0}
+            onClick={() => onPrintBill(liveBillData)}
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-xs font-medium text-[#14221d] hover:bg-[#edf3ef] disabled:opacity-45 disabled:pointer-events-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+          >
+            <Printer className="w-4 h-4 text-[#5b6962]" />
+            {t.printReceipt}
+          </button>
+
+          <button
+            type="button"
+            disabled={cart.length === 0}
+            onClick={handleCopyText}
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-xs font-medium text-[#14221d] hover:bg-[#edf3ef] disabled:opacity-45 disabled:pointer-events-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+          >
+            <Copy className="w-4 h-4 text-[#5b6962]" />
+            {t.copyBillText}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="lg:grid lg:grid-cols-12 lg:gap-6 items-start">
+      {/* Left Column: Room Selector + Searchable 17-Category Food Menu */}
+      <div className="lg:col-span-7 xl:col-span-8 space-y-4">
+        {/* Room & Guest Context Panel */}
+        <section className="rounded-2xl bg-white border border-[#dfe5e0] p-4 sm:p-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label htmlFor="billing-room-select" className="block text-xs font-medium text-[#5b6962] mb-1">
+                {t.roomLabel}
+              </label>
+              <select
+                id="billing-room-select"
+                value={activeRoom.id}
+                onChange={(e) => onChangeActiveRoom(e.target.value)}
+                className="w-full min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-sm font-semibold text-[#14221d] focus:outline-none focus:border-[#173b32] focus:bg-white"
+              >
+                {rooms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {t.roomLabel} {r.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="billing-guest-name" className="block text-xs font-medium text-[#5b6962] mb-1">
+                {t.guestName}
+              </label>
+              <input
+                id="billing-guest-name"
+                type="text"
+                value={activeRoom.guestName}
+                onChange={(e) =>
+                  onUpdateRoomGuest(activeRoom.id, e.target.value, activeRoom.guestPhone)
+                }
+                placeholder={t.guestNamePlaceholder}
+                className="w-full min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-white text-sm text-[#14221d] focus:outline-none focus:border-[#173b32]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="billing-guest-phone" className="block text-xs font-medium text-[#5b6962] mb-1">
+                {t.guestPhone}
+              </label>
+              <input
+                id="billing-guest-phone"
+                type="tel"
+                value={activeRoom.guestPhone}
+                onChange={(e) =>
+                  onUpdateRoomGuest(activeRoom.id, activeRoom.guestName, e.target.value)
+                }
+                placeholder={t.guestPhonePlaceholder}
+                className="w-full min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-white text-sm text-[#14221d] font-mono focus:outline-none focus:border-[#173b32]"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Search & Category Filter Controls */}
+        <section className="rounded-2xl bg-white border border-[#dfe5e0] p-4 sm:p-5 space-y-4">
+          <div className="relative">
+            <Search className="w-4 h-4 text-[#5b6962] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t.searchFoodPlaceholder}
+              className="w-full min-h-[46px] pl-10 pr-10 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-sm text-[#14221d] placeholder:text-[#7d8a83] focus:outline-none focus:bg-white focus:border-[#173b32] focus:ring-2 focus:ring-[#173b32]/15"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="min-h-[40px] min-w-[40px] absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-[#5b6962] hover:text-[#14221d]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Interactive 17-Category Horizontal Filter Bar */}
+          {!searchQuery && (
+            <div
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
+              role="tablist"
+              aria-label="Food categories"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeCategory === 'ALL'}
+                onClick={() => setSelectedCategory('ALL')}
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  activeCategory === 'ALL'
+                    ? 'bg-[#173b32] text-white'
+                    : 'bg-[#f5f6f2] text-[#14221d] hover:bg-[#edf3ef]'
+                }`}
+              >
+                {t.allCategories} ({menu.length})
+              </button>
+              {categoriesOrder.map((cat) => {
+                const isActive = activeCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? 'bg-[#173b32] text-white'
+                        : 'bg-[#f5f6f2] text-[#14221d] hover:bg-[#edf3ef]'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Food Items List */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {visibleItems.length === 0 ? (
+              <p className="col-span-full py-10 text-center text-sm text-[#5b6962]">
+                No menu items match &ldquo;{searchQuery}&rdquo;.
+              </p>
+            ) : (
+              visibleItems.map((item) => {
+                const qty = qtyByItemId.get(item.id) || 0;
+                return (
+                  <div
+                    key={item.id}
+                    className={`rounded-xl border p-3.5 flex items-center justify-between gap-3 transition-colors ${
+                      qty > 0
+                        ? 'border-[#173b32]/45 bg-[#edf3ef]/55'
+                        : 'border-[#e6ece7] bg-white hover:border-[#c6d2c9]'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-[#14221d] leading-snug">
+                        {item.name}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#5b6962] flex items-center gap-1.5">
+                        <span className="font-mono font-semibold text-[#173b32] tabular-nums">
+                          ₹{formatRupees(item.price)}
+                        </span>
+                        {(searchQuery || activeCategory === 'ALL') && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="truncate">{item.category}</span>
+                          </>
+                        )}
+                      </p>
+                    </div>
+
+                    {qty === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => onAddItemToCart(item)}
+                        className="min-h-[44px] px-4 rounded-xl bg-[#173b32] text-white text-xs font-semibold hover:bg-[#112c25] active:scale-95 transition-all inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        {t.add}
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateCartQty(item.id, qty - 1)}
+                          aria-label={`Remove one ${item.name}`}
+                          className="min-h-[44px] min-w-[40px] rounded-xl bg-white border border-[#173b32]/25 text-[#173b32] flex items-center justify-center hover:bg-[#edf3ef] active:scale-95 transition-transform"
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+                        <span className="w-8 text-center font-mono text-sm font-bold text-[#173b32] tabular-nums">
+                          {qty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateCartQty(item.id, qty + 1)}
+                          aria-label={`Add one more ${item.name}`}
+                          className="min-h-[44px] min-w-[40px] rounded-xl bg-[#173b32] text-white flex items-center justify-center hover:bg-[#112c25] active:scale-95 transition-transform"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* Right Column (Desktop/Tablet >= 1024px): Sticky Live Bill Panel */}
+      <aside className="hidden lg:block lg:col-span-5 xl:col-span-4 sticky top-20 rounded-2xl bg-white border border-[#dfe5e0] p-5">
+        {renderCartBody()}
+      </aside>
+
+      {/* Mobile Compact Cart Action Bar above Bottom Nav */}
+      {cart.length > 0 && !mobileSheetOpen && (
+        <div className="lg:hidden fixed bottom-[68px] left-0 right-0 z-30 px-4 pb-2 pointer-events-none no-print">
+          <button
+            type="button"
+            onClick={() => setMobileSheetOpen(true)}
+            className="pointer-events-auto w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-[#173b32] text-white shadow-lg flex items-center justify-between gap-3 active:scale-[0.98] transition-transform"
+          >
+            <span className="flex items-center gap-2.5 text-sm font-semibold">
+              <ShoppingBag className="w-4 h-4 text-[#d7ad62]" />
+              <span>
+                {t.roomLabel} {activeRoom.name} ·{' '}
+                <span className="tabular-nums">
+                  {totalItems} {t.itemsCount}
+                </span>
+              </span>
+            </span>
+            <span className="flex items-center gap-2 font-mono text-sm font-bold tabular-nums">
+              ₹{formatRupees(totalAmount)}
+              <span className="text-xs font-sans font-medium text-[#d7ad62]">{t.viewCart}</span>
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Mobile Current Bill Bottom Sheet */}
+      {mobileSheetOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-[2px] no-print"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-t-3xl border-t border-[#dfe5e0] px-5 pt-3 pb-6 max-h-[88vh] flex flex-col shadow-2xl">
+            <div className="flex items-center justify-between mb-2">
+              <div className="w-10" />
+              <div className="w-10 h-1.5 rounded-full bg-[#cfd8d2]" />
+              <button
+                type="button"
+                onClick={() => setMobileSheetOpen(false)}
+                aria-label="Close bill sheet"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#5b6962] hover:bg-[#edf3ef]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            {renderCartBody()}
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirmClearOpen}
+        title={`${t.clearBill} · ${t.roomLabel} ${activeRoom.name}`}
+        description="Remove all items currently in this room's active order?"
+        confirmLabel={t.clearBill}
+        cancelLabel={t.cancel}
+        destructive
+        onConfirm={() => {
+          onClearCart();
+          setConfirmClearOpen(false);
+          setMobileSheetOpen(false);
+        }}
+        onCancel={() => setConfirmClearOpen(false)}
+      />
+    </div>
+  );
+};
