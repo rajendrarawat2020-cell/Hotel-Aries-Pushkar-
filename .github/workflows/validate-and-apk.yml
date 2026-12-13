@@ -6,6 +6,7 @@ on:
       - food-bill-room-rent-pdf-icon
       - food-bill-back-button-hotel-management
       - food-bill-native-pdf-share-icon-fix
+      - food-bill-history-pdf-share-formats
       - main
   workflow_dispatch:
 permissions:
