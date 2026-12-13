@@ -4,6 +4,7 @@ on:
     branches:
       - update-hotel-switch-bill-edit
       - food-bill-room-rent-pdf-icon
+      - main
   workflow_dispatch:
 permissions:
   contents: read
