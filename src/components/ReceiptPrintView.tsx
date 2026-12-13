@@ -11,7 +11,7 @@ export const ReceiptPrintView: React.FC<ReceiptPrintViewProps> = ({ bill }) => {
   return (
     <div className="hidden print:block print-receipt-root font-sans text-black bg-white p-2">
       <div className="text-center border-b border-dashed border-black pb-3 mb-3">
-        <h1 className="text-lg font-bold tracking-tight uppercase">Hotel Aries Pushkar</h1>
+        <h1 className="text-lg font-bold tracking-tight uppercase">{bill.hotelName || "Hotel Aries Pushkar"}</h1>
         <p className="text-xs mt-0.5">Food &amp; Room Service Bill</p>
       </div>
 
@@ -69,7 +69,7 @@ export const ReceiptPrintView: React.FC<ReceiptPrintViewProps> = ({ bill }) => {
       </div>
 
       <p className="text-center text-xs mt-4 pt-2 border-t border-dashed border-black">
-        Thank you for dining with Hotel Aries Pushkar!
+        Thank you for dining with {bill.hotelName || "Hotel Aries Pushkar"}!
       </p>
     </div>
   );
