@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from 'react';
+import { Share } from '@capacitor/share';
+import { Filesystem, Directory } from '@capacitor/filesystem';
 import {
-  Copy,
   MessageCircle,
   Minus,
   Plus,
+  Pencil,
   Printer,
   Save,
   Search,
   ShoppingBag,
+  BedDouble,
   Trash2,
   X,
 } from 'lucide-react';
@@ -15,9 +18,7 @@ import { Translations } from '../data/translations';
 import { CartLine, HotelAccount, MenuItem, Room } from '../types/billing';
 import {
   buildWhatsAppUrl,
-  copyTextToClipboard,
   formatRupees,
-  formatWhatsAppBillText,
   PrintableBillData,
 } from '../utils/billFormat';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -42,6 +43,8 @@ interface BillingViewProps {
   activeHotelId: string;
   onSwitchHotel: (hotelId: string) => void;
   onAddHotel: (name: string) => { ok: boolean; error?: string };
+  onRenameHotel: (hotelId: string, name: string) => { ok: boolean; error?: string };
+  onDeleteHotel: (hotelId: string) => void;
   hotelName: string;
 }
 
@@ -59,12 +62,13 @@ export const BillingView: React.FC<BillingViewProps> = ({
   onRemoveCartItem,
   onClearCart,
   onSaveBill,
-  onPrintBill,
   onNotify,
   hotelAccounts,
   activeHotelId,
   onSwitchHotel,
   onAddHotel,
+  onRenameHotel,
+  onDeleteHotel,
   hotelName,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>(categoriesOrder[0] || 'ALL');
@@ -125,11 +129,100 @@ export const BillingView: React.FC<BillingViewProps> = ({
     [cart.length, liveBillData]
   );
 
-  const handleCopyText = async () => {
+  const handleAddRoomRent = () => {
+    const raw = window.prompt('Enter Room Rent amount (₹):');
+    if (raw === null) return;
+    const amount = Number(raw.replace(/[,₹ ]/g, ''));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      onNotify('Please enter a valid room rent amount.');
+      return;
+    }
+    onAddItemToCart({
+      id: 'room-rent-' + Date.now(),
+      category: 'Room Rent',
+      name: 'Room Rent',
+      price: Math.round(amount * 100) / 100,
+      isOriginal: false,
+    });
+    onNotify('Room Rent added to the current bill.');
+  };
+
+  const handlePrintBill = async () => {
     if (cart.length === 0) return;
-    const text = formatWhatsAppBillText(liveBillData);
-    const ok = await copyTextToClipboard(text);
-    onNotify(ok ? 'Bill text copied for WhatsApp.' : 'Unable to copy bill text.');
+    try {
+      const { jsPDF } = await import('jspdf');
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const left = 14;
+      const right = 196;
+      let y = 18;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(17);
+      doc.text(hotelName || 'Food Bill', left, y);
+      y += 8;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.text('Food & Room Service Bill', left, y);
+      y += 8;
+      doc.text('Room: ' + activeRoom.name, left, y);
+      y += 6;
+      doc.text('Guest: ' + (activeRoom.guestName || '-'), left, y);
+      y += 6;
+      doc.text('Date: ' + new Date().toLocaleString('en-IN'), left, y);
+      y += 8;
+      doc.setDrawColor(150);
+      doc.line(left, y, right, y);
+      y += 7;
+      doc.setFont('helvetica', 'bold');
+      doc.text('Item', left, y);
+      doc.text('Qty', 145, y, { align: 'right' });
+      doc.text('Amount', right, y, { align: 'right' });
+      y += 4;
+      doc.line(left, y, right, y);
+      y += 7;
+      doc.setFont('helvetica', 'normal');
+      for (const line of cart) {
+        const nameLines = doc.splitTextToSize(line.name, 112);
+        if (y + nameLines.length * 5 > 275) {
+          doc.addPage();
+          y = 18;
+        }
+        doc.text(nameLines, left, y);
+        doc.text(String(line.qty), 145, y, { align: 'right' });
+        doc.text('Rs. ' + formatRupees(line.price * line.qty), right, y, { align: 'right' });
+        y += Math.max(7, nameLines.length * 5);
+      }
+      y += 2;
+      doc.line(left, y, right, y);
+      y += 9;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.text('TOTAL: Rs. ' + formatRupees(totalAmount), right, y, { align: 'right' });
+
+      const fileName = 'Food-Bill-Room-' + activeRoom.name.replace(/[^a-z0-9-_]/gi, '-') + '.pdf';
+      const pdfData = doc.output('datauristring').split(',')[1];
+      const savedFile = await Filesystem.writeFile({
+        path: fileName,
+        data: pdfData,
+        directory: Directory.Cache,
+        recursive: true,
+      });
+      try {
+        await Share.share({
+          title: 'Food Bill',
+          text: hotelName + ' · Room ' + activeRoom.name + ' · Total ₹' + formatRupees(totalAmount),
+          files: [savedFile.uri],
+          dialogTitle: 'Share Food Bill PDF',
+        });
+        onNotify('PDF ready to share.');
+      } catch (shareError) {
+        console.error('Native PDF sharing failed', shareError);
+        doc.save(fileName);
+        onNotify('PDF downloaded. You can share it from Downloads.');
+      }
+    } catch (error) {
+      console.error('PDF generation failed', error);
+      onNotify('PDF could not be created. Please check storage permission and try again.');
+    }
   };
 
   const renderCartBody = () => (
@@ -267,7 +360,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
           <button
             type="button"
             disabled={cart.length === 0}
-            onClick={() => onPrintBill(liveBillData)}
+            onClick={handlePrintBill}
             className="min-h-[44px] px-3 py-2 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-xs font-medium text-[#14221d] hover:bg-[#edf3ef] disabled:opacity-45 disabled:pointer-events-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <Printer className="w-4 h-4 text-[#5b6962]" />
@@ -276,12 +369,11 @@ export const BillingView: React.FC<BillingViewProps> = ({
 
           <button
             type="button"
-            disabled={cart.length === 0}
-            onClick={handleCopyText}
-            className="min-h-[44px] px-3 py-2 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-xs font-medium text-[#14221d] hover:bg-[#edf3ef] disabled:opacity-45 disabled:pointer-events-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+            onClick={handleAddRoomRent}
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-xs font-semibold text-[#173b32] hover:bg-[#edf3ef] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            <Copy className="w-4 h-4 text-[#5b6962]" />
-            {t.copyBillText}
+            <BedDouble className="w-4 h-4 text-[#5b6962]" />
+            Add Room Rent
           </button>
         </div>
       </div>
@@ -301,7 +393,11 @@ export const BillingView: React.FC<BillingViewProps> = ({
                 {hotelAccounts.map((hotel) => <option key={hotel.id} value={hotel.id}>{hotel.name}</option>)}
               </select>
             </div>
-            <button type="button" onClick={() => { setShowAddHotel(!showAddHotel); setHotelError(''); }} className="min-h-[44px] px-4 rounded-xl border border-[#173b32] text-[#173b32] text-sm font-semibold">+ Add Hotel</button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => { setShowAddHotel(!showAddHotel); setHotelError(''); }} className="min-h-[44px] px-4 rounded-xl border border-[#173b32] text-[#173b32] text-sm font-semibold">+ Add Hotel</button>
+              <button type="button" onClick={() => { const nextName = window.prompt('Edit hotel name:', hotelName); if (nextName === null) return; const result = onRenameHotel(activeHotelId, nextName); if (!result.ok) onNotify(result.error || 'Could not update hotel name.'); }} className="min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-[#173b32] text-sm font-semibold inline-flex items-center gap-1.5"><Pencil className="w-4 h-4" /> Edit</button>
+              <button type="button" onClick={() => { if (window.confirm('Delete ' + hotelName + '? This also deletes its locally stored billing data. This cannot be undone.')) onDeleteHotel(activeHotelId); }} className="min-h-[44px] px-3 rounded-xl border border-[#f2cbc5] bg-[#fff5f4] text-[#a32d20] text-sm font-semibold inline-flex items-center gap-1.5"><Trash2 className="w-4 h-4" /> Delete</button>
+            </div>
           </div>
           {showAddHotel && (
             <form onSubmit={(e) => { e.preventDefault(); const result = onAddHotel(newHotelName); if (result.ok) { setNewHotelName(''); setShowAddHotel(false); setHotelError(''); } else setHotelError(result.error || 'Could not add hotel.'); }} className="mb-4 p-3 rounded-xl bg-[#f5f6f2] space-y-2">
