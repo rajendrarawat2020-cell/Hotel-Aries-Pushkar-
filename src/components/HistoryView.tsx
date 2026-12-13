@@ -122,7 +122,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       const margin = isThermal ? 5 : 14;
       const lineHeight = isThermal ? 5 : 7;
       const itemNameWidth = isThermal ? 42 : 115;
-      const estimatedHeight = isThermal ? Math.max(120, 75 + data.items.length * 13) : 297;
+      const estimatedHeight = isThermal ? Math.max(135, 95 + data.items.length * 13) : 297;
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: isThermal ? [80, estimatedHeight] : 'a4' });
       let y = isThermal ? 9 : 18;
       const right = width - margin;
@@ -138,7 +138,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       y += lineHeight;
       doc.text('Room: ' + data.roomName, margin, y);
       y += lineHeight;
-      if (data.guestName) { doc.text('Guest: ' + data.guestName, margin, y); y += lineHeight; }
+      if (data.guestName) { doc.text('Guest: ' + data.guestName, margin, y, { maxWidth: width - margin * 2 }); y += lineHeight; }
+      if (data.guestPhone) { doc.text('Mobile: ' + data.guestPhone, margin, y); y += lineHeight; }
       doc.text('Date: ' + formatDateTime(data.createdAt), margin, y, { maxWidth: width - margin * 2 });
       y += lineHeight + 2;
       doc.setLineDashPattern([1, 1], 0);
@@ -169,6 +170,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       y += lineHeight + 3;
       doc.setFontSize(isThermal ? 8 : 10);
       doc.text(data.status === 'paid' ? 'PAID' : 'UNPAID', width / 2, y, { align: 'center' });
+      y += lineHeight + 5;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(isThermal ? 9 : 11);
+      doc.text('Have a great stay!', width / 2, y, { align: 'center' });
       const safeBillNumber = String(data.billNumber || 'bill').replace(/[^a-z0-9-_]/gi, '-');
       const fileName = safeBillNumber + (isThermal ? '-thermal' : '-A4') + '.pdf';
       const base64 = doc.output('datauristring').split(',')[1];
