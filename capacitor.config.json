@@ -1,6 +1,6 @@
 {
   "appId": "com.hotelaries.pushkarbilling",
-  "appName": "Hotel Aries Billing",
+  "appName": "Food Bill",
   "webDir": "dist",
   "bundledWebRuntime": false
 }
