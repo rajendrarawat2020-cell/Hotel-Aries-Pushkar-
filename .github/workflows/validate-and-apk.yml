@@ -3,6 +3,11 @@ on:
   push:
     branches:
       - update-hotel-switch-bill-edit
+      - food-bill-room-rent-pdf-icon
+      - food-bill-back-button-hotel-management
+      - food-bill-native-pdf-share-icon-fix
+      - food-bill-history-pdf-share-formats
+      - main
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,9 +33,14 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Install Capacitor Android tooling
-        run: npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
+        run: npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/share @capacitor/filesystem @capacitor/assets sharp
       - name: Generate Android project
         run: npx cap add android
+      - name: Prepare Food Bill launcher icon assets
+        run: |
+          mkdir -p assets
+          node --input-type=module -e "import sharp from 'sharp'; import fs from 'fs'; const svg=fs.readFileSync('public/icon.svg'); await sharp(svg).resize(1024,1024).png().toFile('assets/icon.png'); await sharp({create:{width:2732,height:2732,channels:4,background:'#173b32'}}).png().toFile('assets/splash.png');"
+          npx capacitor-assets generate --android --iconBackgroundColor '#173b32' --splashBackgroundColor '#173b32'
       - name: Sync app
         run: npx cap sync android
       - name: Build debug APK

@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from 'react';
+import { Share } from '@capacitor/share';
+import { Filesystem, Directory } from '@capacitor/filesystem';
 import {
-  Copy,
   MessageCircle,
   Minus,
   Plus,
+  Pencil,
   Printer,
   Save,
   Search,
   ShoppingBag,
+  BedDouble,
   Trash2,
   X,
 } from 'lucide-react';
@@ -15,9 +18,7 @@ import { Translations } from '../data/translations';
 import { CartLine, HotelAccount, MenuItem, Room } from '../types/billing';
 import {
   buildWhatsAppUrl,
-  copyTextToClipboard,
   formatRupees,
-  formatWhatsAppBillText,
   PrintableBillData,
 } from '../utils/billFormat';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -25,6 +26,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 interface BillingViewProps {
   rooms: Room[];
   activeRoom: Room;
+  billNumber: string;
   categoriesOrder: string[];
   menu: MenuItem[];
   cart: CartLine[];
@@ -42,12 +44,15 @@ interface BillingViewProps {
   activeHotelId: string;
   onSwitchHotel: (hotelId: string) => void;
   onAddHotel: (name: string) => { ok: boolean; error?: string };
+  onRenameHotel: (hotelId: string, name: string) => { ok: boolean; error?: string };
+  onDeleteHotel: (hotelId: string) => void;
   hotelName: string;
 }
 
 export const BillingView: React.FC<BillingViewProps> = ({
   rooms,
   activeRoom,
+  billNumber,
   categoriesOrder,
   menu,
   cart,
@@ -59,12 +64,13 @@ export const BillingView: React.FC<BillingViewProps> = ({
   onRemoveCartItem,
   onClearCart,
   onSaveBill,
-  onPrintBill,
   onNotify,
   hotelAccounts,
   activeHotelId,
   onSwitchHotel,
   onAddHotel,
+  onRenameHotel,
+  onDeleteHotel,
   hotelName,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>(categoriesOrder[0] || 'ALL');
@@ -74,6 +80,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
   const [showAddHotel, setShowAddHotel] = useState(false);
   const [newHotelName, setNewHotelName] = useState('');
   const [hotelError, setHotelError] = useState('');
+  const [showPdfFormatOptions, setShowPdfFormatOptions] = useState(false);
 
   const qtyByItemId = useMemo(() => {
     const map = new Map<string, number>();
@@ -109,6 +116,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
 
   const liveBillData: PrintableBillData = useMemo(
     () => ({
+      billNumber,
       roomName: activeRoom.name,
       hotelName,
       guestName: activeRoom.guestName,
@@ -117,7 +125,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
       items: cart,
       total: totalAmount,
     }),
-    [activeRoom.name, activeRoom.guestName, activeRoom.guestPhone, cart, totalAmount, hotelName]
+    [billNumber, activeRoom.name, activeRoom.guestName, activeRoom.guestPhone, cart, totalAmount, hotelName]
   );
 
   const whatsAppUrl = useMemo(
@@ -125,11 +133,102 @@ export const BillingView: React.FC<BillingViewProps> = ({
     [cart.length, liveBillData]
   );
 
-  const handleCopyText = async () => {
+  const handleAddRoomRent = () => {
+    const raw = window.prompt('Enter Room Rent amount (₹):');
+    if (raw === null) return;
+    const amount = Number(raw.replace(/[,₹ ]/g, ''));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      onNotify('Please enter a valid room rent amount.');
+      return;
+    }
+    onAddItemToCart({
+      id: 'room-rent-' + Date.now(),
+      category: 'Room Rent',
+      name: 'Room Rent',
+      price: Math.round(amount * 100) / 100,
+      isOriginal: false,
+    });
+    onNotify('Room Rent added to the current bill.');
+  };
+
+  const handleShareBillPdf = async (format: 'a4' | 'thermal') => {
     if (cart.length === 0) return;
-    const text = formatWhatsAppBillText(liveBillData);
-    const ok = await copyTextToClipboard(text);
-    onNotify(ok ? 'Bill text copied for WhatsApp.' : 'Unable to copy bill text.');
+    try {
+      const { jsPDF } = await import('jspdf');
+      const isThermal = format === 'thermal';
+      const width = isThermal ? 80 : 210;
+      const margin = isThermal ? 5 : 14;
+      const lineHeight = isThermal ? 5 : 7;
+      const itemNameWidth = isThermal ? 42 : 115;
+      const estimatedHeight = isThermal ? Math.max(135, 95 + cart.length * 13) : 297;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: isThermal ? [80, estimatedHeight] : 'a4' });
+      let y = isThermal ? 9 : 18;
+      const right = width - margin;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(isThermal ? 12 : 17);
+      doc.text(hotelName || 'Food Bill', width / 2, y, { align: 'center', maxWidth: width - margin * 2 });
+      y += isThermal ? 7 : 10;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(isThermal ? 8 : 10);
+      doc.text('FOOD & ROOM SERVICE BILL', width / 2, y, { align: 'center' });
+      y += lineHeight + 1;
+      doc.setFont('helvetica', 'bold');
+      doc.text('Bill No: ' + billNumber, margin, y);
+      y += lineHeight;
+      doc.setFont('helvetica', 'normal');
+      doc.text('Room: ' + activeRoom.name, margin, y);
+      y += lineHeight;
+      if (activeRoom.guestName) { doc.text('Guest: ' + activeRoom.guestName, margin, y, { maxWidth: width - margin * 2 }); y += lineHeight; }
+      if (activeRoom.guestPhone) { doc.text('Mobile: ' + activeRoom.guestPhone, margin, y); y += lineHeight; }
+      doc.text('Date: ' + new Date().toLocaleString('en-IN'), margin, y, { maxWidth: width - margin * 2 });
+      y += lineHeight + 2;
+      doc.setLineDashPattern([1, 1], 0);
+      doc.line(margin, y, right, y);
+      y += lineHeight;
+      doc.setFont('helvetica', 'bold');
+      doc.text('ITEM', margin, y);
+      doc.text('QTY', isThermal ? width - 25 : width - 48, y, { align: 'right' });
+      doc.text('AMOUNT', right, y, { align: 'right' });
+      y += 3;
+      doc.line(margin, y, right, y);
+      y += lineHeight;
+      doc.setFont('helvetica', 'normal');
+      for (const item of cart) {
+        const names = doc.splitTextToSize(item.name, itemNameWidth);
+        doc.text(names, margin, y);
+        doc.text(String(item.qty), isThermal ? width - 25 : width - 48, y, { align: 'right' });
+        doc.text('Rs ' + formatRupees(item.price * item.qty), right, y, { align: 'right' });
+        y += Math.max(lineHeight, names.length * (isThermal ? 4 : 5)) + 2;
+      }
+      y += 2;
+      doc.line(margin, y, right, y);
+      y += lineHeight + 2;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(isThermal ? 11 : 15);
+      doc.text('TOTAL: Rs ' + formatRupees(totalAmount), right, y, { align: 'right' });
+      y += lineHeight + 2;
+      doc.setLineDashPattern([1, 1], 0);
+      doc.line(margin, y, right, y);
+      y += lineHeight + 3;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(isThermal ? 9 : 11);
+      doc.text('Have a great stay!', width / 2, y, { align: 'center' });
+      const fileName = 'Food-Bill-Room-' + activeRoom.name.replace(/[^a-z0-9-_]/gi, '-') + (isThermal ? '-thermal' : '-A4') + '.pdf';
+      const pdfData = doc.output('datauristring').split(',')[1];
+      const savedFile = await Filesystem.writeFile({ path: fileName, data: pdfData, directory: Directory.Cache, recursive: true });
+      await Share.share({
+        title: 'Food Bill',
+        text: hotelName + ' · Room ' + activeRoom.name + ' · Total ₹' + formatRupees(totalAmount),
+        files: [savedFile.uri],
+        dialogTitle: isThermal ? 'Share Thermal Receipt PDF' : 'Share A4 PDF',
+      });
+      onNotify('PDF ready to share.');
+    } catch (error) {
+      console.error('PDF sharing failed', error);
+      onNotify('PDF could not be shared. Please try again.');
+    } finally {
+      setShowPdfFormatOptions(false);
+    }
   };
 
   const renderCartBody = () => (
@@ -140,7 +239,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
             {t.currentBill} · {t.roomLabel} {activeRoom.name}
           </h2>
           <p className="text-xs text-[#5b6962]">
-            {activeRoom.guestName ? activeRoom.guestName : 'Hotel Aries Pushkar'} ·{' '}
+            Bill No: <span className="font-semibold text-[#173b32]">{billNumber}</span> · {activeRoom.guestName ? activeRoom.guestName : 'Hotel Aries Pushkar'} ·{' '}
             <span className="tabular-nums">
               {totalItems} {t.itemsCount}
             </span>
@@ -267,7 +366,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
           <button
             type="button"
             disabled={cart.length === 0}
-            onClick={() => onPrintBill(liveBillData)}
+            onClick={() => setShowPdfFormatOptions(true)}
             className="min-h-[44px] px-3 py-2 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-xs font-medium text-[#14221d] hover:bg-[#edf3ef] disabled:opacity-45 disabled:pointer-events-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <Printer className="w-4 h-4 text-[#5b6962]" />
@@ -276,12 +375,11 @@ export const BillingView: React.FC<BillingViewProps> = ({
 
           <button
             type="button"
-            disabled={cart.length === 0}
-            onClick={handleCopyText}
-            className="min-h-[44px] px-3 py-2 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-xs font-medium text-[#14221d] hover:bg-[#edf3ef] disabled:opacity-45 disabled:pointer-events-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+            onClick={handleAddRoomRent}
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-xs font-semibold text-[#173b32] hover:bg-[#edf3ef] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            <Copy className="w-4 h-4 text-[#5b6962]" />
-            {t.copyBillText}
+            <BedDouble className="w-4 h-4 text-[#5b6962]" />
+            Add Room Rent
           </button>
         </div>
       </div>
@@ -301,7 +399,11 @@ export const BillingView: React.FC<BillingViewProps> = ({
                 {hotelAccounts.map((hotel) => <option key={hotel.id} value={hotel.id}>{hotel.name}</option>)}
               </select>
             </div>
-            <button type="button" onClick={() => { setShowAddHotel(!showAddHotel); setHotelError(''); }} className="min-h-[44px] px-4 rounded-xl border border-[#173b32] text-[#173b32] text-sm font-semibold">+ Add Hotel</button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => { setShowAddHotel(!showAddHotel); setHotelError(''); }} className="min-h-[44px] px-4 rounded-xl border border-[#173b32] text-[#173b32] text-sm font-semibold">+ Add Hotel</button>
+              <button type="button" onClick={() => { const nextName = window.prompt('Edit hotel name:', hotelName); if (nextName === null) return; const result = onRenameHotel(activeHotelId, nextName); if (!result.ok) onNotify(result.error || 'Could not update hotel name.'); }} className="min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-[#173b32] text-sm font-semibold inline-flex items-center gap-1.5"><Pencil className="w-4 h-4" /> Edit</button>
+              <button type="button" onClick={() => { if (window.confirm('Delete ' + hotelName + '? This also deletes its locally stored billing data. This cannot be undone.')) onDeleteHotel(activeHotelId); }} className="min-h-[44px] px-3 rounded-xl border border-[#f2cbc5] bg-[#fff5f4] text-[#a32d20] text-sm font-semibold inline-flex items-center gap-1.5"><Trash2 className="w-4 h-4" /> Delete</button>
+            </div>
           </div>
           {showAddHotel && (
             <form onSubmit={(e) => { e.preventDefault(); const result = onAddHotel(newHotelName); if (result.ok) { setNewHotelName(''); setShowAddHotel(false); setHotelError(''); } else setHotelError(result.error || 'Could not add hotel.'); }} className="mb-4 p-3 rounded-xl bg-[#f5f6f2] space-y-2">
@@ -555,6 +657,23 @@ export const BillingView: React.FC<BillingViewProps> = ({
               </button>
             </div>
             {renderCartBody()}
+          </div>
+        </div>
+      )}
+
+      {showPdfFormatOptions && (
+        <div className="fixed inset-0 z-[80] bg-black/45 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Choose PDF format">
+          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div><h3 className="text-lg font-bold text-[#14221d]">Share Bill PDF</h3><p className="text-xs text-[#5b6962]">Room {activeRoom.name}</p></div>
+              <button type="button" onClick={() => setShowPdfFormatOptions(false)} className="min-h-[40px] min-w-[40px] rounded-full border text-xl" aria-label="Close">×</button>
+            </div>
+            <button type="button" onClick={() => handleShareBillPdf('a4')} className="w-full min-h-[60px] rounded-xl border border-[#dfe5e0] px-4 text-left flex items-center gap-3 hover:bg-[#f5f6f2]">
+              <Printer className="w-6 h-6 text-[#173b32]" /><span><strong className="block text-sm">A4 Size</strong><span className="text-xs text-[#5b6962]">Full-page bill PDF</span></span>
+            </button>
+            <button type="button" onClick={() => handleShareBillPdf('thermal')} className="w-full min-h-[60px] rounded-xl border border-[#dfe5e0] px-4 text-left flex items-center gap-3 hover:bg-[#f5f6f2]">
+              <Printer className="w-6 h-6 text-[#173b32]" /><span><strong className="block text-sm">Thermal Receipt</strong><span className="text-xs text-[#5b6962]">80 mm billing-machine receipt PDF</span></span>
+            </button>
           </div>
         </div>
       )}
