@@ -3,6 +3,7 @@ import {
   MessageCircle,
   Minus,
   Plus,
+  Pencil,
   Printer,
   Save,
   Search,
@@ -40,6 +41,8 @@ interface BillingViewProps {
   activeHotelId: string;
   onSwitchHotel: (hotelId: string) => void;
   onAddHotel: (name: string) => { ok: boolean; error?: string };
+  onRenameHotel: (hotelId: string, name: string) => { ok: boolean; error?: string };
+  onDeleteHotel: (hotelId: string) => void;
   hotelName: string;
 }
 
@@ -62,6 +65,8 @@ export const BillingView: React.FC<BillingViewProps> = ({
   activeHotelId,
   onSwitchHotel,
   onAddHotel,
+  onRenameHotel,
+  onDeleteHotel,
   hotelName,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>(categoriesOrder[0] || 'ALL');
@@ -366,7 +371,11 @@ export const BillingView: React.FC<BillingViewProps> = ({
                 {hotelAccounts.map((hotel) => <option key={hotel.id} value={hotel.id}>{hotel.name}</option>)}
               </select>
             </div>
-            <button type="button" onClick={() => { setShowAddHotel(!showAddHotel); setHotelError(''); }} className="min-h-[44px] px-4 rounded-xl border border-[#173b32] text-[#173b32] text-sm font-semibold">+ Add Hotel</button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => { setShowAddHotel(!showAddHotel); setHotelError(''); }} className="min-h-[44px] px-4 rounded-xl border border-[#173b32] text-[#173b32] text-sm font-semibold">+ Add Hotel</button>
+              <button type="button" onClick={() => { const nextName = window.prompt('Edit hotel name:', hotelName); if (nextName === null) return; const result = onRenameHotel(activeHotelId, nextName); if (!result.ok) onNotify(result.error || 'Could not update hotel name.'); }} className="min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-[#173b32] text-sm font-semibold inline-flex items-center gap-1.5"><Pencil className="w-4 h-4" /> Edit</button>
+              <button type="button" onClick={() => { if (window.confirm('Delete ' + hotelName + '? This also deletes its locally stored billing data. This cannot be undone.')) onDeleteHotel(activeHotelId); }} className="min-h-[44px] px-3 rounded-xl border border-[#f2cbc5] bg-[#fff5f4] text-[#a32d20] text-sm font-semibold inline-flex items-center gap-1.5"><Trash2 className="w-4 h-4" /> Delete</button>
+            </div>
           </div>
           {showAddHotel && (
             <form onSubmit={(e) => { e.preventDefault(); const result = onAddHotel(newHotelName); if (result.ok) { setNewHotelName(''); setShowAddHotel(false); setHotelError(''); } else setHotelError(result.error || 'Could not add hotel.'); }} className="mb-4 p-3 rounded-xl bg-[#f5f6f2] space-y-2">
