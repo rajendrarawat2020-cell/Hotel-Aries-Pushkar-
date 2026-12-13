@@ -22,8 +22,8 @@
     "dotenv": "^17.2.3",
     "motion": "^12.23.24",
     "jspdf": "^3.0.3",
-    "@capacitor/share": "^7.4.3",
-    "@capacitor/filesystem": "^7.1.4"
+    "@capacitor/share": "^7.0.0",
+    "@capacitor/filesystem": "^7.0.0"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
