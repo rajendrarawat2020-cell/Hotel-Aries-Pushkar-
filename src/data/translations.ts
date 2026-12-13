@@ -83,7 +83,7 @@ export interface Translations {
 }
 
 const EN: Translations = {
-  appName: 'Hotel Aries',
+  appName: 'Food Bill',
   subtitle: 'Hotel Aries Pushkar · Food & Room Billing',
   navRooms: 'Rooms',
   navBilling: 'Billing',
@@ -165,7 +165,7 @@ const EN: Translations = {
 };
 
 const HI: Translations = {
-  appName: 'Hotel Aries',
+  appName: 'Food Bill',
   subtitle: 'होटल एरीज पुष्कर · फूड एवं रूम बिलिंग',
   navRooms: 'कमरे',
   navBilling: 'बिलिंग',

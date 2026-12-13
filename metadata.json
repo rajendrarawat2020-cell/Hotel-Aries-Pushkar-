@@ -1,6 +1,8 @@
 {
-  "name": "Hotel Aries Food Billing",
-  "description": "Offline-ready room-wise food billing, editable menu, WhatsApp sharing, and local backup app for Hotel Aries Pushkar staff.",
+  "name": "Food Bill",
+  "description": "Room-wise food and room rent billing app with WhatsApp sharing and PDF export.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
