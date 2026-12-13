@@ -12,12 +12,19 @@ import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
   AppTab,
   HotelAriesState,
+  HotelAccount,
   Language,
   MenuItem,
   SavedBill,
 } from './types/billing';
 import { PrintableBillData } from './utils/billFormat';
 import {
+  createDefaultState,
+  loadHotelAccounts,
+  loadActiveHotelId,
+  hotelStateStorageKey,
+  saveHotelAccounts,
+  saveActiveHotelId,
   loadHotelState,
   mergeBackupIntoState,
   ParsedBackupPreview,
@@ -30,7 +37,9 @@ import { ReceiptPrintView } from './components/ReceiptPrintView';
 import { RoomsView } from './components/RoomsView';
 
 export default function App() {
-  const [state, setState] = useState<HotelAriesState>(() => loadHotelState());
+  const [hotelAccounts, setHotelAccounts] = useState<HotelAccount[]>(() => loadHotelAccounts());
+  const [activeHotelId, setActiveHotelId] = useState<string>(() => loadActiveHotelId(loadHotelAccounts()));
+  const [state, setState] = useState<HotelAriesState>(() => loadHotelState(hotelStateStorageKey(loadActiveHotelId(loadHotelAccounts()))));
   const [activeTab, setActiveTab] = useState<AppTab>('rooms');
   const [activeRoomId, setActiveRoomId] = useState<string>(() => state.rooms[0]?.id || 'room-101');
   const [historyRoomFilter, setHistoryRoomFilter] = useState<string>('ALL');
@@ -42,8 +51,16 @@ export default function App() {
 
   // Persist every state change immediately to local offline storage
   useEffect(() => {
-    saveHotelState(state);
-  }, [state]);
+    saveHotelState(state, hotelStateStorageKey(activeHotelId));
+  }, [state, activeHotelId]);
+
+  useEffect(() => {
+    saveHotelAccounts(hotelAccounts);
+  }, [hotelAccounts]);
+
+  useEffect(() => {
+    saveActiveHotelId(activeHotelId);
+  }, [activeHotelId]);
 
   // Keep activeRoomId always pointing to a valid room
   const activeRoom = useMemo(() => {
@@ -58,6 +75,37 @@ export default function App() {
   const notify = useCallback((message: string) => {
     setToastMessage(message);
   }, []);
+
+  const activeHotel = hotelAccounts.find((hotel) => hotel.id === activeHotelId) || hotelAccounts[0];
+
+  const handleSwitchHotel = useCallback((hotelId: string) => {
+    if (!hotelId || hotelId === activeHotelId) return;
+    saveHotelState(state, hotelStateStorageKey(activeHotelId));
+    const nextState = loadHotelState(hotelStateStorageKey(hotelId));
+    setState(nextState);
+    setActiveHotelId(hotelId);
+    setActiveRoomId(nextState.rooms[0]?.id || 'room-101');
+    setHistoryRoomFilter('ALL');
+    notify('Switched to ' + (hotelAccounts.find((hotel) => hotel.id === hotelId)?.name || 'hotel') + '.');
+  }, [activeHotelId, state, hotelAccounts, notify]);
+
+  const handleAddHotel = useCallback((rawName: string) => {
+    const name = rawName.trim();
+    if (!name) return { ok: false, error: 'Please enter a hotel name.' };
+    if (hotelAccounts.some((hotel) => hotel.name.toLowerCase() === name.toLowerCase())) {
+      return { ok: false, error: 'This hotel account already exists.' };
+    }
+    const id = 'hotel-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+    const nextAccounts = [...hotelAccounts, { id, name }];
+    saveHotelState(state, hotelStateStorageKey(activeHotelId));
+    setHotelAccounts(nextAccounts);
+    setState(createDefaultState());
+    setActiveHotelId(id);
+    setActiveRoomId('room-101');
+    setHistoryRoomFilter('ALL');
+    notify('Added hotel account: ' + name);
+    return { ok: true };
+  }, [hotelAccounts, activeHotelId, state, notify]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -241,6 +289,7 @@ export default function App() {
       items: lines.map((l) => ({ ...l })),
       total,
       status: 'unpaid',
+      hotelName: activeHotel?.name || 'Hotel Aries Pushkar',
     };
 
     setState((prev) => ({
@@ -255,7 +304,7 @@ export default function App() {
 
     setHistoryRoomFilter(activeRoom.id);
     notify(`Saved ${billNumber} for Room ${activeRoom.name}.`);
-  }, [activeRoom, state.drafts, state.nextBillSeq, notify]);
+  }, [activeRoom, state.drafts, state.nextBillSeq, activeHotel, notify]);
 
   // History Operations
   const handleToggleBillStatus = useCallback(
@@ -530,6 +579,11 @@ export default function App() {
             onSaveBill={handleSaveBill}
             onPrintBill={handlePrintBill}
             onNotify={notify}
+            hotelAccounts={hotelAccounts}
+            activeHotelId={activeHotelId}
+            onSwitchHotel={handleSwitchHotel}
+            onAddHotel={handleAddHotel}
+            hotelName={activeHotel?.name || 'Hotel Aries Pushkar'}
           />
         )}
 
@@ -543,7 +597,9 @@ export default function App() {
             onToggleBillStatus={handleToggleBillStatus}
             onReopenBill={handleReopenBill}
             onDeleteBill={handleDeleteBill}
+            onUpdateBill={(billId, items) => setState((prev) => ({ ...prev, bills: prev.bills.map((bill) => bill.id === billId ? { ...bill, items, total: items.reduce((sum, line) => sum + line.price * line.qty, 0) } : bill) }))}
             onPrintBill={handlePrintBill}
+            hotelName={activeHotel?.name || 'Hotel Aries Pushkar'}
             onNotify={notify}
           />
         )}
@@ -605,7 +661,7 @@ export default function App() {
       )}
 
       {/* Print-Only Receipt Layout */}
-      <ReceiptPrintView bill={printTarget} />
+      <ReceiptPrintView bill={printTarget ? { ...printTarget, hotelName: printTarget.hotelName || activeHotel?.name || 'Hotel Aries Pushkar' } : null} />
     </div>
   );
 }
