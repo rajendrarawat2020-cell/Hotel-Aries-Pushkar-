@@ -11,9 +11,43 @@ import {
   MenuItem,
   Room,
   SavedBill,
+  HotelAccount,
 } from '../types/billing';
 
 export const STORAGE_KEY = 'aries_hotel_billing_v2';
+const HOTEL_ACCOUNTS_KEY = 'aries_hotel_accounts_v1';
+const ACTIVE_HOTEL_KEY = 'aries_active_hotel_v1';
+export const DEFAULT_HOTEL_ID = 'hotel-aries';
+
+export function loadHotelAccounts(): HotelAccount[] {
+  try {
+    const raw = localStorage.getItem(HOTEL_ACCOUNTS_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed) && parsed.some((item) => item?.id === DEFAULT_HOTEL_ID)) {
+      return parsed.filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string');
+    }
+  } catch { /* fall back to the original Hotel Aries account */ }
+  return [{ id: DEFAULT_HOTEL_ID, name: 'Hotel Aries Pushkar' }];
+}
+
+export function saveHotelAccounts(accounts: HotelAccount[]): void {
+  try { localStorage.setItem(HOTEL_ACCOUNTS_KEY, JSON.stringify(accounts)); } catch { /* ignore quota errors */ }
+}
+
+export function loadActiveHotelId(accounts: HotelAccount[]): string {
+  try {
+    const id = localStorage.getItem(ACTIVE_HOTEL_KEY);
+    return id && accounts.some((account) => account.id === id) ? id : DEFAULT_HOTEL_ID;
+  } catch { return DEFAULT_HOTEL_ID; }
+}
+
+export function saveActiveHotelId(id: string): void {
+  try { localStorage.setItem(ACTIVE_HOTEL_KEY, id); } catch { /* ignore errors */ }
+}
+
+export function hotelStateStorageKey(hotelId: string): string {
+  return hotelId === DEFAULT_HOTEL_ID ? STORAGE_KEY : STORAGE_KEY + '_' + hotelId;
+}
 
 export function buildInitialRooms(): Room[] {
   const now = new Date().toISOString();
@@ -197,9 +231,9 @@ function tryMigratePrototypeState(): HotelAriesState | null {
   }
 }
 
-export function loadHotelState(): HotelAriesState {
+export function loadHotelState(storageKey: string = STORAGE_KEY): HotelAriesState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<HotelAriesState>;
       const rooms =
@@ -224,7 +258,7 @@ export function loadHotelState(): HotelAriesState {
 
     const migrated = tryMigratePrototypeState();
     if (migrated) {
-      saveHotelState(migrated);
+      saveHotelState(migrated, storageKey);
       return migrated;
     }
   } catch {
@@ -234,9 +268,9 @@ export function loadHotelState(): HotelAriesState {
   return createDefaultState();
 }
 
-export function saveHotelState(state: HotelAriesState): void {
+export function saveHotelState(state: HotelAriesState, storageKey: string = STORAGE_KEY): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(storageKey, JSON.stringify(state));
   } catch {
     // Ignore storage quota exceptions gracefully
   }
