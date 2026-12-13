@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { Share } from '@capacitor/share';
+import { Filesystem, Directory } from '@capacitor/filesystem';
 import {
   CheckCircle2,
   ChevronDown,
@@ -8,6 +10,7 @@ import {
   FolderOpen,
   MessageCircle,
   Printer,
+  Share2,
   Trash2,
 } from 'lucide-react';
 import { Translations } from '../data/translations';
@@ -55,6 +58,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [deletingBill, setDeletingBill] = useState<SavedBill | null>(null);
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
   const [editingItems, setEditingItems] = useState<CartLine[]>([]);
+  const [shareBill, setShareBill] = useState<SavedBill | null>(null);
 
   const roomNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -107,6 +111,80 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const handleCopy = async (b: SavedBill) => {
     const ok = await copyTextToClipboard(formatWhatsAppBillText(toPrintable(b)));
     onNotify(ok ? `Copied ${b.billNumber} for WhatsApp.` : 'Unable to copy bill text.');
+  };
+
+  const handleSharePdf = async (b: SavedBill, format: 'a4' | 'thermal') => {
+    try {
+      const { jsPDF } = await import('jspdf');
+      const data = toPrintable(b);
+      const isThermal = format === 'thermal';
+      const width = isThermal ? 80 : 210;
+      const margin = isThermal ? 5 : 14;
+      const lineHeight = isThermal ? 5 : 7;
+      const itemNameWidth = isThermal ? 42 : 115;
+      const estimatedHeight = isThermal ? Math.max(120, 75 + data.items.length * 13) : 297;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: isThermal ? [80, estimatedHeight] : 'a4' });
+      let y = isThermal ? 9 : 18;
+      const right = width - margin;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(isThermal ? 12 : 17);
+      doc.text(data.hotelName || 'Food Bill', width / 2, y, { align: 'center', maxWidth: width - margin * 2 });
+      y += isThermal ? 7 : 10;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(isThermal ? 8 : 10);
+      doc.text('FOOD BILL', width / 2, y, { align: 'center' });
+      y += lineHeight + 1;
+      doc.text('Bill: ' + data.billNumber, margin, y);
+      y += lineHeight;
+      doc.text('Room: ' + data.roomName, margin, y);
+      y += lineHeight;
+      if (data.guestName) { doc.text('Guest: ' + data.guestName, margin, y); y += lineHeight; }
+      doc.text('Date: ' + formatDateTime(data.createdAt), margin, y, { maxWidth: width - margin * 2 });
+      y += lineHeight + 2;
+      doc.setLineDashPattern([1, 1], 0);
+      doc.line(margin, y, right, y);
+      y += lineHeight;
+      doc.setFont('helvetica', 'bold');
+      doc.text('ITEM', margin, y);
+      doc.text('QTY', isThermal ? width - 25 : width - 48, y, { align: 'right' });
+      doc.text('AMOUNT', right, y, { align: 'right' });
+      y += 3;
+      doc.line(margin, y, right, y);
+      y += lineHeight;
+      doc.setFont('helvetica', 'normal');
+      for (const item of data.items) {
+        const names = doc.splitTextToSize(item.name, itemNameWidth);
+        doc.text(names, margin, y);
+        const itemY = y;
+        doc.text(String(item.qty), isThermal ? width - 25 : width - 48, itemY, { align: 'right' });
+        doc.text('Rs ' + formatRupees(item.price * item.qty), right, itemY, { align: 'right' });
+        y += Math.max(lineHeight, names.length * (isThermal ? 4 : 5)) + 2;
+      }
+      y += 2;
+      doc.line(margin, y, right, y);
+      y += lineHeight + 2;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(isThermal ? 11 : 15);
+      doc.text('TOTAL: Rs ' + formatRupees(data.total), right, y, { align: 'right' });
+      y += lineHeight + 3;
+      doc.setFontSize(isThermal ? 8 : 10);
+      doc.text(data.status === 'paid' ? 'PAID' : 'UNPAID', width / 2, y, { align: 'center' });
+      const fileName = data.billNumber.replace(/[^a-z0-9-_]/gi, '-') + (isThermal ? '-thermal' : '-A4') + '.pdf';
+      const base64 = doc.output('datauristring').split(',')[1];
+      const saved = await Filesystem.writeFile({ path: fileName, data: base64, directory: Directory.Cache, recursive: true });
+      await Share.share({
+        title: 'Food Bill - ' + data.billNumber,
+        text: (data.hotelName || 'Food Bill') + ' · Room ' + data.roomName + ' · Total ₹' + formatRupees(data.total),
+        files: [saved.uri],
+        dialogTitle: isThermal ? 'Share Billing Machine PDF' : 'Share A4 PDF',
+      });
+      onNotify('PDF share opened.');
+    } catch (error) {
+      console.error('History PDF share failed', error);
+      onNotify('PDF share could not be opened. Please try again.');
+    } finally {
+      setShareBill(null);
+    }
   };
 
   return (
@@ -336,11 +414,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => onPrintBill(printable)}
+                    onClick={() => setShareBill(bill)}
                     className="min-h-[44px] px-3 py-2 rounded-xl border border-[#dfe5e0] bg-white text-xs font-medium text-[#14221d] hover:bg-[#f5f6f2] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
-                    <Printer className="w-4 h-4 text-[#5b6962]" />
-                    {t.printReceipt}
+                    <Share2 className="w-4 h-4 text-[#5b6962]" />
+                    Share PDF
                   </button>
 
                   <button
@@ -364,6 +442,24 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               </article>
             );
           })}
+        </div>
+      )}
+
+
+      {shareBill && (
+        <div className="fixed inset-0 z-[80] bg-black/45 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Choose PDF format">
+          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div><h3 className="text-lg font-bold text-[#14221d]">Share Bill PDF</h3><p className="text-xs text-[#5b6962]">{shareBill.billNumber} · Room {roomNameMap.get(shareBill.roomId) || shareBill.roomNameSnapshot}</p></div>
+              <button type="button" onClick={() => setShareBill(null)} className="min-h-[40px] min-w-[40px] rounded-full border text-xl" aria-label="Close">×</button>
+            </div>
+            <button type="button" onClick={() => handleSharePdf(shareBill, 'a4')} className="w-full min-h-[60px] rounded-xl border border-[#dfe5e0] px-4 text-left flex items-center gap-3 hover:bg-[#f5f6f2]">
+              <Printer className="w-6 h-6 text-[#173b32]" /><span><strong className="block text-sm">A4 Size</strong><span className="text-xs text-[#5b6962]">Full-page bill PDF</span></span>
+            </button>
+            <button type="button" onClick={() => handleSharePdf(shareBill, 'thermal')} className="w-full min-h-[60px] rounded-xl border border-[#dfe5e0] px-4 text-left flex items-center gap-3 hover:bg-[#f5f6f2]">
+              <Printer className="w-6 h-6 text-[#173b32]" /><span><strong className="block text-sm">Billing Machine Format</strong><span className="text-xs text-[#5b6962]">80 mm thermal receipt PDF</span></span>
+            </button>
+          </div>
         </div>
       )}
 
