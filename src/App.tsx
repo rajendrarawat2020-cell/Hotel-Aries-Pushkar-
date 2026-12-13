@@ -28,10 +28,12 @@ import { HistoryView } from './components/HistoryView';
 import { MenuAndDataView } from './components/MenuAndDataView';
 import { ReceiptPrintView } from './components/ReceiptPrintView';
 import { RoomsView } from './components/RoomsView';
+import { RoomBillView } from './components/RoomBillView';
 
 export default function App() {
   const [state, setState] = useState<HotelAriesState>(() => loadHotelState());
-  const [activeTab, setActiveTab] = useState<AppTab>('rooms');
+  const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
+  const [roomBillMode, setRoomBillMode] = useState<'room' | 'combined'>('room');
   const [activeRoomId, setActiveRoomId] = useState<string>(() => state.rooms[0]?.id || 'room-101');
   const [historyRoomFilter, setHistoryRoomFilter] = useState<string>('ALL');
   const [printTarget, setPrintTarget] = useState<PrintableBillData | null>(null);
@@ -241,6 +243,8 @@ export default function App() {
       items: lines.map((l) => ({ ...l })),
       total,
       status: 'unpaid',
+      billType: 'food',
+      foodTotal: total,
     };
 
     setState((prev) => ({
@@ -256,6 +260,22 @@ export default function App() {
     setHistoryRoomFilter(activeRoom.id);
     notify(`Saved ${billNumber} for Room ${activeRoom.name}.`);
   }, [activeRoom, state.drafts, state.nextBillSeq, notify]);
+
+  // Save Room-only or Combined Food & Room Bill
+  const handleSaveRoomBill = useCallback((draft: Omit<SavedBill, 'id' | 'billNumber' | 'createdAt' | 'status'>) => {
+    const billNumber = `HA-${state.nextBillSeq}`;
+    const newBill: SavedBill = {
+      ...draft,
+      id: `bill-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      billNumber,
+      createdAt: new Date().toISOString(),
+      status: 'unpaid',
+    };
+    setState(prev => ({ ...prev, bills: [newBill, ...prev.bills], nextBillSeq: prev.nextBillSeq + 1 }));
+    setHistoryRoomFilter('ALL');
+    notify(`Saved ${billNumber}.`);
+    setActiveTab('history');
+  }, [state.nextBillSeq, notify]);
 
   // History Operations
   const handleToggleBillStatus = useCallback(
@@ -427,8 +447,8 @@ export default function App() {
   }, []);
 
   const navItems: { id: AppTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'dashboard', label: 'Dashboard', icon: BedDouble },
     { id: 'rooms', label: t.navRooms, icon: BedDouble },
-    { id: 'billing', label: t.navBilling, icon: UtensilsCrossed },
     { id: 'history', label: t.navHistory, icon: ReceiptText },
     { id: 'menu', label: t.navMenuData, icon: SlidersHorizontal },
   ];
@@ -441,7 +461,7 @@ export default function App() {
           {/* Zone 1: Single-element Brand Wordmark */}
           <button
             type="button"
-            onClick={() => setActiveTab('rooms')}
+            onClick={() => setActiveTab('dashboard')}
             className="text-lg font-bold tracking-tight text-[#173b32] whitespace-nowrap shrink-0 focus:outline-none"
           >
             {t.appName}
@@ -472,12 +492,10 @@ export default function App() {
           <div className="flex items-center shrink-0">
             <button
               type="button"
-              onClick={() => setActiveTab('billing')}
+              onClick={() => setActiveTab('dashboard')}
               className="min-h-[38px] md:min-h-[40px] px-4 py-1.5 rounded-xl bg-[#173b32] text-white text-xs font-semibold hover:bg-[#112c25] active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
             >
-              {activeTab === 'billing' && activeRoom
-                ? `${t.roomLabel} ${activeRoom.name}`
-                : t.newBillCta}
+              Dashboard
             </button>
           </div>
         </div>
@@ -493,6 +511,28 @@ export default function App() {
 
       {/* Main Content Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-32 md:pb-12 no-print">
+        {activeTab === 'dashboard' && (
+          <div className="space-y-5">
+            <div><p className="text-xs font-semibold text-[#5b6962]">HOTEL ARIES PUSHKAR</p><h1 className="text-2xl sm:text-3xl font-bold mt-1">Billing Dashboard</h1><p className="text-sm text-[#5b6962] mt-1">Select the type of bill you want to create.</p></div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <button onClick={() => setActiveTab('billing')} className="min-h-40 rounded-2xl bg-[#173b32] text-white p-6 text-left shadow-sm"><UtensilsCrossed className="w-8 h-8 mb-5"/><span className="block text-xl font-bold">FOOD BILL</span><span className="block text-sm opacity-80 mt-1">Create food-only bill</span></button>
+              <button onClick={() => { setRoomBillMode('room'); setActiveTab('roomBill'); }} className="min-h-40 rounded-2xl bg-white border border-[#dfe5e0] p-6 text-left"><BedDouble className="w-8 h-8 mb-5 text-[#173b32]"/><span className="block text-xl font-bold">ROOM BILL</span><span className="block text-sm text-[#5b6962] mt-1">Room rent and advance</span></button>
+              <button onClick={() => { setRoomBillMode('combined'); setActiveTab('roomBill'); }} className="min-h-40 rounded-2xl bg-white border border-[#dfe5e0] p-6 text-left"><ReceiptText className="w-8 h-8 mb-5 text-[#173b32]"/><span className="block text-xl font-bold">FOOD & ROOM BILL</span><span className="block text-sm text-[#5b6962] mt-1">Combine room rent and food</span></button>
+            </div>
+            <div className="flex flex-wrap gap-2"><button onClick={() => setActiveTab('rooms')} className="px-4 py-3 rounded-xl border bg-white text-sm font-semibold">Manage Rooms</button><button onClick={() => setActiveTab('history')} className="px-4 py-3 rounded-xl border bg-white text-sm font-semibold">Bill History</button><button onClick={() => setActiveTab('menu')} className="px-4 py-3 rounded-xl border bg-white text-sm font-semibold">Menu & Settings</button></div>
+          </div>
+        )}
+        {activeTab === 'roomBill' && (
+          <RoomBillView
+            mode={roomBillMode}
+            menu={state.menu}
+            onBack={() => setActiveTab('dashboard')}
+            onSave={handleSaveRoomBill}
+            onPrint={handlePrintBill}
+            onNotify={notify}
+          />
+        )}
+
         {activeTab === 'rooms' && (
           <RoomsView
             rooms={state.rooms}
