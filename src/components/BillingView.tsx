@@ -57,7 +57,6 @@ export const BillingView: React.FC<BillingViewProps> = ({
   onRemoveCartItem,
   onClearCart,
   onSaveBill,
-  onPrintBill,
   onNotify,
   hotelAccounts,
   activeHotelId,
