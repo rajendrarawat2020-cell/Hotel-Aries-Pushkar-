@@ -1,0 +1,6 @@
+{
+  "appId": "com.hotelaries.pushkarbilling",
+  "appName": "Hotel Aries Billing",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
