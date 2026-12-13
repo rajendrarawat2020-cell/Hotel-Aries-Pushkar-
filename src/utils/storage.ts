@@ -332,6 +332,10 @@ export function parseAndValidateBackup(rawText: string): { ok: true; data: Parse
           qty: Math.max(1, parseInt(String(it.qty || 1), 10) || 1),
         }));
         const computedTotal = items.reduce((sum, l) => sum + l.price * l.qty, 0);
+        const roomEntries = Array.isArray(b.roomEntries)
+          ? b.roomEntries.filter((entry: unknown): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+              .map((entry: Record<string, unknown>) => ({ roomNumber: String(entry.roomNumber || ''), rent: Math.max(0, Number(entry.rent) || 0) }))
+          : undefined;
         return {
           id: String(b.id || `bill-imp-${Date.now()}-${idx}`),
           billNumber: String(b.billNumber || `HA-${1001 + idx}`),
@@ -341,8 +345,14 @@ export function parseAndValidateBackup(rawText: string): { ok: true; data: Parse
           guestPhone: String(b.guestPhone || ''),
           createdAt: String(b.createdAt || new Date().toISOString()),
           items,
-          total: computedTotal,
+          total: Math.max(0, Number(b.total ?? computedTotal) || 0),
           status: b.status === 'paid' ? 'paid' : 'unpaid',
+          roomEntries,
+          roomRentTotal: b.roomRentTotal === undefined ? undefined : Math.max(0, Number(b.roomRentTotal) || 0),
+          foodTotal: b.foodTotal === undefined ? undefined : Math.max(0, Number(b.foodTotal) || 0),
+          advance: b.advance === undefined ? undefined : Math.max(0, Number(b.advance) || 0),
+          balancePayable: b.balancePayable === undefined ? undefined : Math.max(0, Number(b.balancePayable) || 0),
+          billType: b.billType === 'room' || b.billType === 'combined' || b.billType === 'food' ? b.billType : undefined,
         };
       });
 
