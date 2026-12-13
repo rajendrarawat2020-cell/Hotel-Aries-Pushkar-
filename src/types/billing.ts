@@ -30,6 +30,11 @@ export interface CartLine {
 
 export type BillStatus = 'unpaid' | 'paid';
 
+export interface HotelAccount {
+  id: string;
+  name: string;
+}
+
 export interface SavedBill {
   id: string;
   billNumber: string;
@@ -41,6 +46,7 @@ export interface SavedBill {
   items: CartLine[];
   total: number;
   status: BillStatus;
+  hotelName?: string;
 }
 
 export interface HotelAriesState {

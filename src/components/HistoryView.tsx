@@ -11,7 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Translations } from '../data/translations';
-import { Room, SavedBill } from '../types/billing';
+import { CartLine, Room, SavedBill } from '../types/billing';
 import {
   buildWhatsAppUrl,
   copyTextToClipboard,
@@ -31,7 +31,9 @@ interface HistoryViewProps {
   onToggleBillStatus: (billId: string) => void;
   onReopenBill: (bill: SavedBill) => void;
   onDeleteBill: (billId: string) => void;
+  onUpdateBill: (billId: string, items: CartLine[]) => void;
   onPrintBill: (bill: PrintableBillData) => void;
+  hotelName: string;
   onNotify: (message: string) => void;
 }
 
@@ -44,11 +46,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onToggleBillStatus,
   onReopenBill,
   onDeleteBill,
+  onUpdateBill,
   onPrintBill,
+  hotelName,
   onNotify,
 }) => {
   const [expandedBillId, setExpandedBillId] = useState<string | null>(null);
   const [deletingBill, setDeletingBill] = useState<SavedBill | null>(null);
+  const [editingBillId, setEditingBillId] = useState<string | null>(null);
+  const [editingItems, setEditingItems] = useState<CartLine[]>([]);
 
   const roomNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -95,6 +101,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     items: b.items,
     total: b.total,
     status: b.status,
+    hotelName: b.hotelName || hotelName,
   });
 
   const handleCopy = async (b: SavedBill) => {
@@ -268,21 +275,25 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
                 {/* Expandable Itemized Receipt Breakdown */}
                 {isExpanded && (
-                  <div className="pt-3 border-t border-[#edf0ed] space-y-1.5">
-                    {bill.items.map((line, idx) => (
-                      <div
-                        key={`${bill.id}-${line.itemId}-${idx}`}
-                        className="flex items-center justify-between text-sm py-1"
-                      >
-                        <span className="text-[#14221d]">
-                          {line.name}{' '}
-                          <span className="text-xs font-mono text-[#5b6962] tabular-nums">
-                            ×{line.qty}
-                          </span>
-                        </span>
-                        <span className="font-mono text-sm font-medium text-[#14221d] tabular-nums">
-                          ₹{formatRupees(line.price * line.qty)}
-                        </span>
+                  <div className="pt-3 border-t border-[#edf0ed] space-y-2">
+                    {editingBillId === bill.id ? (
+                      <>
+                        <p className="text-xs font-semibold text-[#5b6962]">Edit bill items — change item name, price or quantity.</p>
+                        {editingItems.map((line, idx) => (
+                          <div key={bill.id + '-edit-' + idx} className="grid grid-cols-12 gap-2 items-center">
+                            <input aria-label="Item name" value={line.name} onChange={(e) => setEditingItems((prev) => prev.map((item, i) => i === idx ? { ...item, name: e.target.value } : item))} className="col-span-6 min-h-[40px] px-2 rounded-lg border border-[#dfe5e0] text-sm min-w-0" />
+                            <input aria-label="Item price" type="number" min="0" step="1" value={line.price} onChange={(e) => setEditingItems((prev) => prev.map((item, i) => i === idx ? { ...item, price: Math.max(0, Number(e.target.value) || 0) } : item))} className="col-span-3 min-h-[40px] px-2 rounded-lg border border-[#dfe5e0] text-sm font-mono min-w-0" />
+                            <input aria-label="Quantity" type="number" min="1" step="1" value={line.qty} onChange={(e) => setEditingItems((prev) => prev.map((item, i) => i === idx ? { ...item, qty: Math.max(1, parseInt(e.target.value, 10) || 1) } : item))} className="col-span-3 min-h-[40px] px-2 rounded-lg border border-[#dfe5e0] text-sm font-mono min-w-0" />
+                            <p className="col-span-12 text-right text-xs text-[#5b6962]">Line total: ₹{formatRupees(line.price * line.qty)}</p>
+                          </div>
+                        ))}
+                        <div className="flex items-center justify-between border-t pt-2"><span className="text-sm font-semibold">Updated Total</span><span className="font-mono font-bold">₹{formatRupees(editingItems.reduce((sum, line) => sum + line.price * line.qty, 0))}</span></div>
+                        <div className="flex gap-2"><button type="button" onClick={() => { onUpdateBill(bill.id, editingItems.map((line) => ({ ...line, name: line.name.trim() || 'Item' }))); setEditingBillId(null); onNotify('Bill ' + bill.billNumber + ' updated.'); }} disabled={editingItems.length === 0} className="min-h-[42px] px-4 rounded-lg bg-[#173b32] text-white text-sm font-semibold disabled:opacity-40">Save Changes</button><button type="button" onClick={() => setEditingBillId(null)} className="min-h-[42px] px-4 rounded-lg border text-sm">Cancel</button></div>
+                      </>
+                    ) : bill.items.map((line, idx) => (
+                      <div key={`${bill.id}-${line.itemId}-${idx}`} className="flex items-center justify-between text-sm py-1">
+                        <span className="text-[#14221d]">{line.name} <span className="text-xs font-mono text-[#5b6962] tabular-nums">×{line.qty}</span></span>
+                        <span className="font-mono text-sm font-medium text-[#14221d] tabular-nums">₹{formatRupees(line.price * line.qty)}</span>
                       </div>
                     ))}
                   </div>
@@ -290,6 +301,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
                 {/* Action Controls Row */}
                 <div className="pt-3 border-t border-[#edf0ed] flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={() => { setExpandedBillId(bill.id); setEditingBillId(bill.id); setEditingItems(bill.items.map((line) => ({ ...line }))); }} className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#dfe5e0] bg-white text-xs font-semibold text-[#173b32]">Edit Bill</button>
                   <button
                     type="button"
                     onClick={() => onToggleBillStatus(bill.id)}

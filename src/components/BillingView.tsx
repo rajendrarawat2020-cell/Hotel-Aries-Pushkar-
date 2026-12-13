@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { Translations } from '../data/translations';
-import { CartLine, MenuItem, Room } from '../types/billing';
+import { CartLine, HotelAccount, MenuItem, Room } from '../types/billing';
 import {
   buildWhatsAppUrl,
   copyTextToClipboard,
@@ -38,6 +38,11 @@ interface BillingViewProps {
   onSaveBill: () => void;
   onPrintBill: (bill: PrintableBillData) => void;
   onNotify: (message: string) => void;
+  hotelAccounts: HotelAccount[];
+  activeHotelId: string;
+  onSwitchHotel: (hotelId: string) => void;
+  onAddHotel: (name: string) => { ok: boolean; error?: string };
+  hotelName: string;
 }
 
 export const BillingView: React.FC<BillingViewProps> = ({
@@ -56,11 +61,19 @@ export const BillingView: React.FC<BillingViewProps> = ({
   onSaveBill,
   onPrintBill,
   onNotify,
+  hotelAccounts,
+  activeHotelId,
+  onSwitchHotel,
+  onAddHotel,
+  hotelName,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>(categoriesOrder[0] || 'ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [showAddHotel, setShowAddHotel] = useState(false);
+  const [newHotelName, setNewHotelName] = useState('');
+  const [hotelError, setHotelError] = useState('');
 
   const qtyByItemId = useMemo(() => {
     const map = new Map<string, number>();
@@ -97,13 +110,14 @@ export const BillingView: React.FC<BillingViewProps> = ({
   const liveBillData: PrintableBillData = useMemo(
     () => ({
       roomName: activeRoom.name,
+      hotelName,
       guestName: activeRoom.guestName,
       guestPhone: activeRoom.guestPhone,
       createdAt: new Date().toISOString(),
       items: cart,
       total: totalAmount,
     }),
-    [activeRoom.name, activeRoom.guestName, activeRoom.guestPhone, cart, totalAmount]
+    [activeRoom.name, activeRoom.guestName, activeRoom.guestPhone, cart, totalAmount, hotelName]
   );
 
   const whatsAppUrl = useMemo(
@@ -280,6 +294,23 @@ export const BillingView: React.FC<BillingViewProps> = ({
       <div className="lg:col-span-7 xl:col-span-8 space-y-4">
         {/* Room & Guest Context Panel */}
         <section className="rounded-2xl bg-white border border-[#dfe5e0] p-4 sm:p-5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
+            <div className="flex-1">
+              <label htmlFor="billing-hotel-account" className="block text-xs font-medium text-[#5b6962] mb-1">Hotel Account</label>
+              <select id="billing-hotel-account" value={activeHotelId} onChange={(e) => onSwitchHotel(e.target.value)} className="w-full min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-sm font-semibold text-[#14221d]">
+                {hotelAccounts.map((hotel) => <option key={hotel.id} value={hotel.id}>{hotel.name}</option>)}
+              </select>
+            </div>
+            <button type="button" onClick={() => { setShowAddHotel(!showAddHotel); setHotelError(''); }} className="min-h-[44px] px-4 rounded-xl border border-[#173b32] text-[#173b32] text-sm font-semibold">+ Add Hotel</button>
+          </div>
+          {showAddHotel && (
+            <form onSubmit={(e) => { e.preventDefault(); const result = onAddHotel(newHotelName); if (result.ok) { setNewHotelName(''); setShowAddHotel(false); setHotelError(''); } else setHotelError(result.error || 'Could not add hotel.'); }} className="mb-4 p-3 rounded-xl bg-[#f5f6f2] space-y-2">
+              <label htmlFor="new-hotel-account" className="block text-xs font-medium text-[#5b6962]">New Hotel Name</label>
+              <div className="flex gap-2"><input id="new-hotel-account" value={newHotelName} onChange={(e) => setNewHotelName(e.target.value)} placeholder="Enter hotel name" className="min-w-0 flex-1 min-h-[42px] px-3 rounded-lg border border-[#dfe5e0] bg-white text-sm" /><button type="submit" className="px-4 rounded-lg bg-[#173b32] text-white text-sm font-semibold">Save</button></div>
+              {hotelError && <p className="text-xs text-[#a32d20]">{hotelError}</p>}
+            </form>
+          )}
+          <p className="text-xs text-[#5b6962] mb-3">Billing for: <strong>{hotelName}</strong></p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="billing-room-select" className="block text-xs font-medium text-[#5b6962] mb-1">

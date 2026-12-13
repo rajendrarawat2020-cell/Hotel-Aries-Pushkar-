@@ -29,11 +29,12 @@ export interface PrintableBillData {
   items: CartLine[];
   total: number;
   status?: BillStatus;
+  hotelName?: string;
 }
 
 export function formatWhatsAppBillText(bill: PrintableBillData): string {
   const lines = [
-    '*HOTEL ARIES PUSHKAR*',
+    '*' + (bill.hotelName || 'HOTEL ARIES PUSHKAR').toUpperCase() + '*',
     'Food & Room Service Bill',
     bill.billNumber ? `Bill No: ${bill.billNumber}` : null,
     `Room: ${bill.roomName}`,
@@ -47,7 +48,7 @@ export function formatWhatsAppBillText(bill: PrintableBillData): string {
     ),
     '------------------------',
     `*TOTAL: ₹${formatRupees(bill.total)}*`,
-    'Thank you for staying at Hotel Aries Pushkar!',
+    'Thank you for staying at ' + (bill.hotelName || 'Hotel Aries Pushkar') + '!',
   ].filter(Boolean);
 
   return lines.join('\n');
