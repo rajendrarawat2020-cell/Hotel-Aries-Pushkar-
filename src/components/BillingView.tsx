@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { Share } from '@capacitor/share';
+import { Filesystem, Directory } from '@capacitor/filesystem';
 import {
   MessageCircle,
   Minus,
@@ -195,11 +197,31 @@ export const BillingView: React.FC<BillingViewProps> = ({
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(14);
       doc.text('TOTAL: Rs. ' + formatRupees(totalAmount), right, y, { align: 'right' });
-      doc.save('Food-Bill-Room-' + activeRoom.name.replace(/[^a-z0-9-_]/gi, '-') + '.pdf');
-      onNotify('PDF downloaded. Open the PDF to print or share.');
+
+      const fileName = 'Food-Bill-Room-' + activeRoom.name.replace(/[^a-z0-9-_]/gi, '-') + '.pdf';
+      const pdfData = doc.output('datauristring').split(',')[1];
+      const savedFile = await Filesystem.writeFile({
+        path: fileName,
+        data: pdfData,
+        directory: Directory.Cache,
+        recursive: true,
+      });
+      try {
+        await Share.share({
+          title: 'Food Bill',
+          text: hotelName + ' · Room ' + activeRoom.name + ' · Total ₹' + formatRupees(totalAmount),
+          files: [savedFile.uri],
+          dialogTitle: 'Share Food Bill PDF',
+        });
+        onNotify('PDF ready to share.');
+      } catch (shareError) {
+        console.error('Native PDF sharing failed', shareError);
+        doc.save(fileName);
+        onNotify('PDF downloaded. You can share it from Downloads.');
+      }
     } catch (error) {
       console.error('PDF generation failed', error);
-      onNotify('PDF could not be created. Please try again.');
+      onNotify('PDF could not be created. Please check storage permission and try again.');
     }
   };
 
