@@ -46,6 +46,7 @@ export interface SavedBill {
   items: CartLine[];
   total: number;
   status: BillStatus;
+  hotelName?: string;
 }
 
 export interface HotelAriesState {
