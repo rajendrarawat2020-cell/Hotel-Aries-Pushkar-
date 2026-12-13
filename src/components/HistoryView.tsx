@@ -95,6 +95,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     items: b.items,
     total: b.total,
     status: b.status,
+    roomEntries: b.roomEntries,
+    roomRentTotal: b.roomRentTotal,
+    foodTotal: b.foodTotal,
+    advance: b.advance,
+    balancePayable: b.balancePayable,
+    billType: b.billType,
   });
 
   const handleCopy = async (b: SavedBill) => {
@@ -237,7 +243,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       )}
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">
-                        {itemTotalCount} {t.itemsCount}
+                        {bill.billType === 'room' ? (bill.roomEntries?.length || 0) + ' rooms' : itemTotalCount + ' ' + t.itemsCount}
                       </span>
                     </p>
                   </div>
@@ -269,6 +275,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 {/* Expandable Itemized Receipt Breakdown */}
                 {isExpanded && (
                   <div className="pt-3 border-t border-[#edf0ed] space-y-1.5">
+                    {(bill.roomEntries || []).map((entry, idx) => (
+                      <div key={bill.id + '-room-' + idx} className="flex items-center justify-between text-sm py-1">
+                        <span>Room {entry.roomNumber} Rent</span><span className="font-mono">₹{formatRupees(entry.rent)}</span>
+                      </div>
+                    ))}
+                    {(bill.roomRentTotal || 0) > 0 && <div className="flex justify-between text-sm font-semibold py-1"><span>Room Rent Total</span><span>₹{formatRupees(bill.roomRentTotal || 0)}</span></div>}
                     {bill.items.map((line, idx) => (
                       <div
                         key={`${bill.id}-${line.itemId}-${idx}`}
@@ -285,6 +297,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         </span>
                       </div>
                     ))}
+                    {bill.billType === 'combined' && <div className="flex justify-between text-sm font-semibold py-1"><span>Food Total</span><span>₹{formatRupees(bill.foodTotal ?? bill.items.reduce((sum, line) => sum + line.price * line.qty, 0))}</span></div>}
+                    {(bill.advance || 0) > 0 && <><div className="flex justify-between text-sm text-[#a32d20] py-1"><span>Less: Advance</span><span>− ₹{formatRupees(bill.advance || 0)}</span></div><div className="flex justify-between text-sm font-bold py-1"><span>Balance Payable</span><span>₹{formatRupees(bill.balancePayable ?? bill.total - (bill.advance || 0))}</span></div></>}
                   </div>
                 )}
 
