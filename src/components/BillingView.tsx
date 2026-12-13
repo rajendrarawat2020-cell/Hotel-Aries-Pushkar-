@@ -26,6 +26,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 interface BillingViewProps {
   rooms: Room[];
   activeRoom: Room;
+  billNumber: string;
   categoriesOrder: string[];
   menu: MenuItem[];
   cart: CartLine[];
@@ -51,6 +52,7 @@ interface BillingViewProps {
 export const BillingView: React.FC<BillingViewProps> = ({
   rooms,
   activeRoom,
+  billNumber,
   categoriesOrder,
   menu,
   cart,
@@ -114,6 +116,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
 
   const liveBillData: PrintableBillData = useMemo(
     () => ({
+      billNumber,
       roomName: activeRoom.name,
       hotelName,
       guestName: activeRoom.guestName,
@@ -122,7 +125,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
       items: cart,
       total: totalAmount,
     }),
-    [activeRoom.name, activeRoom.guestName, activeRoom.guestPhone, cart, totalAmount, hotelName]
+    [billNumber, activeRoom.name, activeRoom.guestName, activeRoom.guestPhone, cart, totalAmount, hotelName]
   );
 
   const whatsAppUrl = useMemo(
@@ -157,7 +160,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
       const margin = isThermal ? 5 : 14;
       const lineHeight = isThermal ? 5 : 7;
       const itemNameWidth = isThermal ? 42 : 115;
-      const estimatedHeight = isThermal ? Math.max(120, 75 + cart.length * 13) : 297;
+      const estimatedHeight = isThermal ? Math.max(135, 95 + cart.length * 13) : 297;
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: isThermal ? [80, estimatedHeight] : 'a4' });
       let y = isThermal ? 9 : 18;
       const right = width - margin;
@@ -169,9 +172,14 @@ export const BillingView: React.FC<BillingViewProps> = ({
       doc.setFontSize(isThermal ? 8 : 10);
       doc.text('FOOD & ROOM SERVICE BILL', width / 2, y, { align: 'center' });
       y += lineHeight + 1;
+      doc.setFont('helvetica', 'bold');
+      doc.text('Bill No: ' + billNumber, margin, y);
+      y += lineHeight;
+      doc.setFont('helvetica', 'normal');
       doc.text('Room: ' + activeRoom.name, margin, y);
       y += lineHeight;
-      if (activeRoom.guestName) { doc.text('Guest: ' + activeRoom.guestName, margin, y); y += lineHeight; }
+      if (activeRoom.guestName) { doc.text('Guest: ' + activeRoom.guestName, margin, y, { maxWidth: width - margin * 2 }); y += lineHeight; }
+      if (activeRoom.guestPhone) { doc.text('Mobile: ' + activeRoom.guestPhone, margin, y); y += lineHeight; }
       doc.text('Date: ' + new Date().toLocaleString('en-IN'), margin, y, { maxWidth: width - margin * 2 });
       y += lineHeight + 2;
       doc.setLineDashPattern([1, 1], 0);
@@ -198,6 +206,10 @@ export const BillingView: React.FC<BillingViewProps> = ({
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(isThermal ? 11 : 15);
       doc.text('TOTAL: Rs ' + formatRupees(totalAmount), right, y, { align: 'right' });
+      y += lineHeight + 5;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(isThermal ? 9 : 11);
+      doc.text('Have a great stay!', width / 2, y, { align: 'center' });
       const fileName = 'Food-Bill-Room-' + activeRoom.name.replace(/[^a-z0-9-_]/gi, '-') + (isThermal ? '-thermal' : '-A4') + '.pdf';
       const pdfData = doc.output('datauristring').split(',')[1];
       const savedFile = await Filesystem.writeFile({ path: fileName, data: pdfData, directory: Directory.Cache, recursive: true });
@@ -224,7 +236,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
             {t.currentBill} · {t.roomLabel} {activeRoom.name}
           </h2>
           <p className="text-xs text-[#5b6962]">
-            {activeRoom.guestName ? activeRoom.guestName : 'Hotel Aries Pushkar'} ·{' '}
+            Bill No: <span className="font-semibold text-[#173b32]">{billNumber}</span> · {activeRoom.guestName ? activeRoom.guestName : 'Hotel Aries Pushkar'} ·{' '}
             <span className="tabular-nums">
               {totalItems} {t.itemsCount}
             </span>
