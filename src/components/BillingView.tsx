@@ -110,13 +110,14 @@ export const BillingView: React.FC<BillingViewProps> = ({
   const liveBillData: PrintableBillData = useMemo(
     () => ({
       roomName: activeRoom.name,
+      hotelName,
       guestName: activeRoom.guestName,
       guestPhone: activeRoom.guestPhone,
       createdAt: new Date().toISOString(),
       items: cart,
       total: totalAmount,
     }),
-    [activeRoom.name, activeRoom.guestName, activeRoom.guestPhone, cart, totalAmount]
+    [activeRoom.name, activeRoom.guestName, activeRoom.guestPhone, cart, totalAmount, hotelName]
   );
 
   const whatsAppUrl = useMemo(
