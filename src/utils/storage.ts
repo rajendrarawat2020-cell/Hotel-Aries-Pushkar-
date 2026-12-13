@@ -256,6 +256,10 @@ export function loadHotelState(storageKey: string = STORAGE_KEY): HotelAriesStat
       };
     }
 
+    if (storageKey !== STORAGE_KEY) {
+      return createDefaultState();
+    }
+
     const migrated = tryMigratePrototypeState();
     if (migrated) {
       saveHotelState(migrated, storageKey);
