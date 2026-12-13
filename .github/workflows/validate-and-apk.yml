@@ -5,6 +5,7 @@ on:
       - update-hotel-switch-bill-edit
       - food-bill-room-rent-pdf-icon
       - food-bill-back-button-hotel-management
+      - food-bill-native-pdf-share-icon-fix
       - main
   workflow_dispatch:
 permissions:
