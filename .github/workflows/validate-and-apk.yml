@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - update-hotel-switch-bill-edit
+      - food-bill-room-rent-pdf-icon
   workflow_dispatch:
 permissions:
   contents: read
