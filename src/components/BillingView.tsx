@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Copy,
   MessageCircle,
   Minus,
   Plus,
@@ -8,6 +7,7 @@ import {
   Save,
   Search,
   ShoppingBag,
+  BedDouble,
   Trash2,
   X,
 } from 'lucide-react';
@@ -15,9 +15,7 @@ import { Translations } from '../data/translations';
 import { CartLine, HotelAccount, MenuItem, Room } from '../types/billing';
 import {
   buildWhatsAppUrl,
-  copyTextToClipboard,
   formatRupees,
-  formatWhatsAppBillText,
   PrintableBillData,
 } from '../utils/billFormat';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -125,11 +123,80 @@ export const BillingView: React.FC<BillingViewProps> = ({
     [cart.length, liveBillData]
   );
 
-  const handleCopyText = async () => {
+  const handleAddRoomRent = () => {
+    const raw = window.prompt('Enter Room Rent amount (₹):');
+    if (raw === null) return;
+    const amount = Number(raw.replace(/[,₹ ]/g, ''));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      onNotify('Please enter a valid room rent amount.');
+      return;
+    }
+    onAddItemToCart({
+      id: 'room-rent-' + Date.now(),
+      category: 'Room Rent',
+      name: 'Room Rent',
+      price: Math.round(amount * 100) / 100,
+      isOriginal: false,
+    });
+    onNotify('Room Rent added to the current bill.');
+  };
+
+  const handlePrintBill = async () => {
     if (cart.length === 0) return;
-    const text = formatWhatsAppBillText(liveBillData);
-    const ok = await copyTextToClipboard(text);
-    onNotify(ok ? 'Bill text copied for WhatsApp.' : 'Unable to copy bill text.');
+    try {
+      const { jsPDF } = await import('jspdf');
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const left = 14;
+      const right = 196;
+      let y = 18;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(17);
+      doc.text(hotelName || 'Food Bill', left, y);
+      y += 8;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.text('Food & Room Service Bill', left, y);
+      y += 8;
+      doc.text('Room: ' + activeRoom.name, left, y);
+      y += 6;
+      doc.text('Guest: ' + (activeRoom.guestName || '-'), left, y);
+      y += 6;
+      doc.text('Date: ' + new Date().toLocaleString('en-IN'), left, y);
+      y += 8;
+      doc.setDrawColor(150);
+      doc.line(left, y, right, y);
+      y += 7;
+      doc.setFont('helvetica', 'bold');
+      doc.text('Item', left, y);
+      doc.text('Qty', 145, y, { align: 'right' });
+      doc.text('Amount', right, y, { align: 'right' });
+      y += 4;
+      doc.line(left, y, right, y);
+      y += 7;
+      doc.setFont('helvetica', 'normal');
+      for (const line of cart) {
+        const nameLines = doc.splitTextToSize(line.name, 112);
+        if (y + nameLines.length * 5 > 275) {
+          doc.addPage();
+          y = 18;
+        }
+        doc.text(nameLines, left, y);
+        doc.text(String(line.qty), 145, y, { align: 'right' });
+        doc.text('Rs. ' + formatRupees(line.price * line.qty), right, y, { align: 'right' });
+        y += Math.max(7, nameLines.length * 5);
+      }
+      y += 2;
+      doc.line(left, y, right, y);
+      y += 9;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.text('TOTAL: Rs. ' + formatRupees(totalAmount), right, y, { align: 'right' });
+      doc.save('Food-Bill-Room-' + activeRoom.name.replace(/[^a-z0-9-_]/gi, '-') + '.pdf');
+      onNotify('PDF downloaded. Open the PDF to print or share.');
+    } catch (error) {
+      console.error('PDF generation failed', error);
+      onNotify('PDF could not be created. Please try again.');
+    }
   };
 
   const renderCartBody = () => (
@@ -267,7 +334,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
           <button
             type="button"
             disabled={cart.length === 0}
-            onClick={() => onPrintBill(liveBillData)}
+            onClick={handlePrintBill}
             className="min-h-[44px] px-3 py-2 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-xs font-medium text-[#14221d] hover:bg-[#edf3ef] disabled:opacity-45 disabled:pointer-events-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <Printer className="w-4 h-4 text-[#5b6962]" />
@@ -276,12 +343,11 @@ export const BillingView: React.FC<BillingViewProps> = ({
 
           <button
             type="button"
-            disabled={cart.length === 0}
-            onClick={handleCopyText}
-            className="min-h-[44px] px-3 py-2 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-xs font-medium text-[#14221d] hover:bg-[#edf3ef] disabled:opacity-45 disabled:pointer-events-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+            onClick={handleAddRoomRent}
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-xs font-semibold text-[#173b32] hover:bg-[#edf3ef] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            <Copy className="w-4 h-4 text-[#5b6962]" />
-            {t.copyBillText}
+            <BedDouble className="w-4 h-4 text-[#5b6962]" />
+            Add Room Rent
           </button>
         </div>
       </div>
