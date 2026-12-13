@@ -67,9 +67,9 @@ export default function App() {
     const handleAndroidBack = () => {
       if (dashboardHistoryPushed.current) {
         dashboardHistoryPushed.current = false;
-        navigateToTab('rooms');
+        setActiveTab('rooms');
       } else if (activeTab !== 'rooms') {
-        navigateToTab('rooms');
+        setActiveTab('rooms');
       }
     };
     window.addEventListener('popstate', handleAndroidBack);
