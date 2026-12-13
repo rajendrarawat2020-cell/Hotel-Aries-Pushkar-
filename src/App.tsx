@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BedDouble,
   ReceiptText,
@@ -45,6 +45,37 @@ export default function App() {
   const [historyRoomFilter, setHistoryRoomFilter] = useState<string>('ALL');
   const [printTarget, setPrintTarget] = useState<PrintableBillData | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const dashboardHistoryPushed = useRef(false);
+  const navigateToTab = useCallback((tab: AppTab) => {
+    if (tab === 'rooms') {
+      if (dashboardHistoryPushed.current) {
+        window.history.back();
+      } else {
+        setActiveTab('rooms');
+      }
+      return;
+    }
+    if (!dashboardHistoryPushed.current) {
+      window.history.pushState({ foodBillTab: true }, '', '#food-bill');
+      dashboardHistoryPushed.current = true;
+    }
+    setActiveTab(tab);
+  }, []);
+
+  useEffect(() => {
+    const handleAndroidBack = () => {
+      if (dashboardHistoryPushed.current) {
+        dashboardHistoryPushed.current = false;
+        setActiveTab('rooms');
+      } else if (activeTab !== 'rooms') {
+        setActiveTab('rooms');
+      }
+    };
+    window.addEventListener('popstate', handleAndroidBack);
+    return () => window.removeEventListener('popstate', handleAndroidBack);
+  }, [activeTab]);
+
 
   const isOnline = useOnlineStatus();
   const t = useMemo(() => getTranslations(state.language), [state.language]);
@@ -105,6 +136,37 @@ export default function App() {
     setHistoryRoomFilter('ALL');
     notify('Added hotel account: ' + name);
     return { ok: true };
+  }, [hotelAccounts, activeHotelId, state, notify]);
+
+  const handleRenameHotel = useCallback((hotelId: string, rawName: string) => {
+    const name = rawName.trim();
+    if (!name) return { ok: false, error: 'Please enter a hotel name.' };
+    if (hotelAccounts.some((hotel) => hotel.id !== hotelId && hotel.name.toLowerCase() === name.toLowerCase())) {
+      return { ok: false, error: 'Another hotel already uses this name.' };
+    }
+    setHotelAccounts((prev) => prev.map((hotel) => hotel.id === hotelId ? { ...hotel, name } : hotel));
+    notify('Hotel name updated.');
+    return { ok: true };
+  }, [hotelAccounts, notify]);
+
+  const handleDeleteHotel = useCallback((hotelId: string) => {
+    if (hotelAccounts.length <= 1) {
+      notify('At least one hotel account must remain.');
+      return;
+    }
+    const remaining = hotelAccounts.filter((hotel) => hotel.id !== hotelId);
+    if (hotelId === activeHotelId) {
+      saveHotelState(state, hotelStateStorageKey(activeHotelId));
+      const nextHotel = remaining[0];
+      const nextState = loadHotelState(hotelStateStorageKey(nextHotel.id));
+      setState(nextState);
+      setActiveHotelId(nextHotel.id);
+      setActiveRoomId(nextState.rooms[0]?.id || 'room-101');
+      setHistoryRoomFilter('ALL');
+    }
+    try { localStorage.removeItem(hotelStateStorageKey(hotelId)); } catch { /* ignore storage errors */ }
+    setHotelAccounts(remaining);
+    notify('Hotel account deleted.');
   }, [hotelAccounts, activeHotelId, state, notify]);
 
   useEffect(() => {
@@ -343,7 +405,7 @@ export default function App() {
         },
       }));
       setActiveRoomId(targetRoomId);
-      setActiveTab('billing');
+      navigateToTab('billing');
       notify(`Loaded ${bill.billNumber} into Room ${bill.roomNameSnapshot}.`);
     },
     [state.rooms, notify]
@@ -490,7 +552,7 @@ export default function App() {
           {/* Zone 1: Single-element Brand Wordmark */}
           <button
             type="button"
-            onClick={() => setActiveTab('rooms')}
+            onClick={() => navigateToTab('rooms')}
             className="text-lg font-bold tracking-tight text-[#173b32] whitespace-nowrap shrink-0 focus:outline-none"
           >
             {t.appName}
@@ -504,7 +566,7 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => navigateToTab(item.id)}
                   className={`py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 border-b-2 ${
                     active
                       ? 'text-[#173b32] border-[#173b32] font-semibold'
@@ -521,7 +583,7 @@ export default function App() {
           <div className="flex items-center shrink-0">
             <button
               type="button"
-              onClick={() => setActiveTab('billing')}
+              onClick={() => navigateToTab('billing')}
               className="min-h-[38px] md:min-h-[40px] px-4 py-1.5 rounded-xl bg-[#173b32] text-white text-xs font-semibold hover:bg-[#112c25] active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
             >
               {activeTab === 'billing' && activeRoom
@@ -551,11 +613,11 @@ export default function App() {
             t={t}
             onSelectRoomForBilling={(roomId) => {
               setActiveRoomId(roomId);
-              setActiveTab('billing');
+              navigateToTab('billing');
             }}
             onSelectRoomForHistory={(roomId) => {
               setHistoryRoomFilter(roomId);
-              setActiveTab('history');
+              navigateToTab('history');
             }}
             onAddRoom={handleAddRoom}
             onRenameRoom={handleRenameRoom}
@@ -583,6 +645,8 @@ export default function App() {
             activeHotelId={activeHotelId}
             onSwitchHotel={handleSwitchHotel}
             onAddHotel={handleAddHotel}
+            onRenameHotel={handleRenameHotel}
+            onDeleteHotel={handleDeleteHotel}
             hotelName={activeHotel?.name || 'Hotel Aries Pushkar'}
           />
         )}
@@ -634,7 +698,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => navigateToTab(item.id)}
                 className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-colors ${
                   active ? 'text-[#173b32]' : 'text-[#5b6962]'
                 }`}
