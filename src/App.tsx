@@ -566,7 +566,7 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => navigateToTab(item.id)}
                   className={`py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 border-b-2 ${
                     active
                       ? 'text-[#173b32] border-[#173b32] font-semibold'
@@ -698,7 +698,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => navigateToTab(item.id)}
                 className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-colors ${
                   active ? 'text-[#173b32]' : 'text-[#5b6962]'
                 }`}
