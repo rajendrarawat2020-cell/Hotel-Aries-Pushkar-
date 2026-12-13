@@ -628,6 +628,7 @@ export default function App() {
           <BillingView
             rooms={state.rooms}
             activeRoom={activeRoom}
+            billNumber={`HA-${state.nextBillSeq}`}
             categoriesOrder={state.categoriesOrder}
             menu={state.menu}
             cart={activeCart}
