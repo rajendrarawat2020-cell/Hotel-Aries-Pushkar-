@@ -169,7 +169,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       y += lineHeight + 3;
       doc.setFontSize(isThermal ? 8 : 10);
       doc.text(data.status === 'paid' ? 'PAID' : 'UNPAID', width / 2, y, { align: 'center' });
-      const fileName = data.billNumber.replace(/[^a-z0-9-_]/gi, '-') + (isThermal ? '-thermal' : '-A4') + '.pdf';
+      const safeBillNumber = String(data.billNumber || 'bill').replace(/[^a-z0-9-_]/gi, '-');
+      const fileName = safeBillNumber + (isThermal ? '-thermal' : '-A4') + '.pdf';
       const base64 = doc.output('datauristring').split(',')[1];
       const saved = await Filesystem.writeFile({ path: fileName, data: base64, directory: Directory.Cache, recursive: true });
       await Share.share({
