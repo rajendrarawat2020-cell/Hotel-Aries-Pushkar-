@@ -206,7 +206,10 @@ export const BillingView: React.FC<BillingViewProps> = ({
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(isThermal ? 11 : 15);
       doc.text('TOTAL: Rs ' + formatRupees(totalAmount), right, y, { align: 'right' });
-      y += lineHeight + 5;
+      y += lineHeight + 2;
+      doc.setLineDashPattern([1, 1], 0);
+      doc.line(margin, y, right, y);
+      y += lineHeight + 3;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(isThermal ? 9 : 11);
       doc.text('Have a great stay!', width / 2, y, { align: 'center' });
