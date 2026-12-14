@@ -2,16 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, User } from 'firebase/auth';
 import { doc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase';
-import type { HotelAriesState, HotelAccount } from '../types/billing';
+import type { HotelAriesState } from '../types/billing';
 
 type Props = {
   state: HotelAriesState;
   setState: React.Dispatch<React.SetStateAction<HotelAriesState>>;
   activeHotelId: string;
-  hotelAccounts: HotelAccount[];
 };
 
-export function CloudSync({ state, setState, activeHotelId, hotelAccounts }: Props) {
+export function CloudSync({ state, setState, activeHotelId }: Props) {
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState('Not signed in');
   const [busy, setBusy] = useState(false);
