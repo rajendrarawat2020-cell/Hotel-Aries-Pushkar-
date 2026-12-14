@@ -41,6 +41,26 @@ jobs:
           mkdir -p assets
           node --input-type=module -e "import sharp from 'sharp'; import fs from 'fs'; const svg=fs.readFileSync('public/icon.svg'); await sharp(svg).resize(1024,1024).png().toFile('assets/icon.png'); await sharp({create:{width:2732,height:2732,channels:4,background:'#173b32'}}).png().toFile('assets/splash.png');"
           npx capacitor-assets generate --android --iconBackgroundColor '#173b32' --splashBackgroundColor '#173b32'
+      - name: Configure Firebase Android Google Sign-In
+        run: |
+          mkdir -p android/app
+          cp google-services.json android/app/google-services.json
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("android/build.gradle")
+          text = root.read_text()
+          if "com.google.gms:google-services" not in text:
+              text, count = re.subn(r"dependencies\\s*\\{", "dependencies {\\n        classpath 'com.google.gms:google-services:4.4.2'", text, count=1)
+              if count != 1:
+                  raise SystemExit("Could not add Google Services Gradle classpath")
+              root.write_text(text)
+          app = Path("android/app/build.gradle")
+          text = app.read_text()
+          if "com.google.gms.google-services" not in text:
+              text += "\\napply plugin: 'com.google.gms.google-services'\\n"
+              app.write_text(text)
+          PY
       - name: Sync app
         run: npx cap sync android
       - name: Configure stable Android signing key
