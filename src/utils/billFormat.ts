@@ -67,12 +67,20 @@ export function sanitizeWhatsAppPhone(phone?: string): string {
 }
 
 export function buildWhatsAppUrl(bill: PrintableBillData): string {
-  const text = formatWhatsAppBillText(bill);
+  const text = encodeURIComponent(formatWhatsAppBillText(bill));
   const phone = sanitizeWhatsAppPhone(bill.guestPhone);
-  const encoded = encodeURIComponent(text);
+  const params = phone ? `phone=${phone}&text=${text}` : `text=${text}`;
+
+  // On Android, explicitly target WhatsApp Business. Never silently fall back
+  // to personal WhatsApp if Business is not installed.
+  if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)) {
+    const fallback = encodeURIComponent('https://play.google.com/store/apps/details?id=com.whatsapp.w4b');
+    return `intent://send?${params}#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=${fallback};end`;
+  }
+
   return phone
-    ? `https://wa.me/${phone}?text=${encoded}`
-    : `https://wa.me/?text=${encoded}`;
+    ? `https://wa.me/${phone}?text=${text}`
+    : `https://wa.me/?text=${text}`;
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {
