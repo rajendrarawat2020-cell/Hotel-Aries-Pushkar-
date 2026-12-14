@@ -81,6 +81,23 @@ export default function App() {
   const isOnline = useOnlineStatus();
   const t = useMemo(() => getTranslations(state.language), [state.language]);
 
+  // Automatically expire food bills older than three calendar months.
+  // This runs on app startup and whenever cloud/local state is refreshed.
+  useEffect(() => {
+    const cutoff = new Date();
+    cutoff.setMonth(cutoff.getMonth() - 3);
+    setState((prev) => {
+      const retainedBills = prev.bills.filter((bill) => {
+        const createdAt = new Date(bill.createdAt).getTime();
+        // Keep malformed/undated records rather than risk deleting valid history.
+        return !Number.isFinite(createdAt) || createdAt >= cutoff.getTime();
+      });
+      return retainedBills.length === prev.bills.length
+        ? prev
+        : { ...prev, bills: retainedBills };
+    });
+  }, [activeHotelId]);
+
   // Persist every state change immediately to local offline storage
   useEffect(() => {
     saveHotelState(state, hotelStateStorageKey(activeHotelId));
