@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, User } from 'firebase/auth';
+import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import { doc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase';
 import type { HotelAriesState } from '../types/billing';
@@ -22,7 +22,6 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
   latestState.current = state;
 
   useEffect(() => {
-    getRedirectResult(auth).catch((error) => setStatus(error.message || 'Google login failed'));
     return onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       readyRef.current = false;
@@ -118,12 +117,10 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error: any) {
-      if (error?.code === 'auth/popup-blocked' || error?.code === 'auth/operation-not-supported-in-this-environment') {
-        try { await signInWithRedirect(auth, googleProvider); }
-        catch (redirectError) { setStatus(redirectError instanceof Error ? redirectError.message : 'Google login failed'); }
-      } else {
-        setStatus(error instanceof Error ? error.message : 'Google login failed');
-      }
+      const message = error instanceof Error ? error.message : 'Google login failed';
+      setStatus(error?.code === 'auth/popup-blocked'
+        ? 'Popup was blocked. Allow popups for this site and try again.'
+        : message);
     } finally {
       setBusy(false);
     }
