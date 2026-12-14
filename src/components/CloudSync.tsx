@@ -3,6 +3,7 @@ import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectRes
 import { doc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase';
 import type { HotelAriesState } from '../types/billing';
+import { mergeBackupIntoState } from '../utils/storage';
 
 type Props = {
   state: HotelAriesState;
@@ -15,6 +16,7 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
   const [status, setStatus] = useState('Not signed in');
   const [busy, setBusy] = useState(false);
   const readyRef = useRef(false);
+  const firstSnapshotRef = useRef(true);
   const latestState = useRef(state);
   const lastCloudJson = useRef('');
   latestState.current = state;
@@ -24,6 +26,8 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
     return onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       readyRef.current = false;
+      firstSnapshotRef.current = true;
+      lastCloudJson.current = '';
       setStatus(nextUser ? 'Connecting to cloud…' : 'Not signed in');
     });
   }, []);
@@ -31,6 +35,7 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
   useEffect(() => {
     if (!user || !activeHotelId) return;
     readyRef.current = false;
+    firstSnapshotRef.current = true;
     setStatus('Checking cloud data…');
     const ref = doc(db, 'users', user.uid, 'hotels', activeHotelId);
     const unsubscribe = onSnapshot(ref, async (snapshot) => {
@@ -38,14 +43,45 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
       if (snapshot.exists()) {
         const remote = snapshot.data().state as HotelAriesState | undefined;
         if (remote && Array.isArray(remote.rooms) && Array.isArray(remote.bills) && Array.isArray(remote.menu)) {
-          const remoteJson = JSON.stringify(remote);
-          lastCloudJson.current = remoteJson;
-          setState(remote);
-          setStatus('Synced');
+          if (firstSnapshotRef.current) {
+            firstSnapshotRef.current = false;
+            const local = latestState.current;
+            const merged = mergeBackupIntoState(local, {
+              app: 'Hotel Aries Food Billing',
+              version: 2,
+              exportedAt: new Date().toISOString(),
+              rooms: remote.rooms,
+              categoriesOrder: remote.categoriesOrder || [],
+              menu: remote.menu,
+              drafts: remote.drafts || {},
+              bills: remote.bills,
+              nextBillSeq: remote.nextBillSeq || 1001,
+            });
+            const mergedJson = JSON.stringify(merged);
+            lastCloudJson.current = mergedJson;
+            setState(merged);
+            if (mergedJson !== JSON.stringify(remote)) {
+              try {
+                await setDoc(ref, { state: merged, updatedAt: serverTimestamp() });
+                setStatus('Local and cloud data merged');
+              } catch (error) {
+                setStatus(error instanceof Error ? error.message : 'Cloud merge save failed');
+              }
+            } else {
+              setStatus('Synced');
+            }
+          } else {
+            const remoteJson = JSON.stringify(remote);
+            lastCloudJson.current = remoteJson;
+            setState(remote);
+            setStatus('Synced');
+          }
         } else {
           setStatus('Cloud data format is invalid');
+          firstSnapshotRef.current = false;
         }
       } else {
+        firstSnapshotRef.current = false;
         try {
           const initial = latestState.current;
           lastCloudJson.current = JSON.stringify(initial);
