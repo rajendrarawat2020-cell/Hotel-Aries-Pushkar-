@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "815848175938",
+    "project_id": "hotel-booking-manager-88888",
+    "storage_bucket": "hotel-booking-manager-88888.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:815848175938:android:d7e39a03bc70c4a6e870db",
+        "android_client_info": {
+          "package_name": "com.hotelaries.pushkarbilling"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "815848175938-6j0qk1itv21sijsh0u7ql9spaf6qrtmi.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hotelaries.pushkarbilling",
+            "certificate_hash": "a7f0932823567b15e756257368c338e7377b407d"
+          }
+        },
+        {
+          "client_id": "815848175938-mbic3mq1gccsad238uanhmtdlsc3bkcu.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDlYgzBgc8hCxS8hBsvdLVxs0MLuStPCL4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "815848175938-mbic3mq1gccsad238uanhmtdlsc3bkcu.apps.googleusercontent.com",
+            "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
