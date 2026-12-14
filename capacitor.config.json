@@ -2,5 +2,11 @@
   "appId": "com.hotelaries.pushkarbilling",
   "appName": "Food Bill",
   "webDir": "dist",
-  "bundledWebRuntime": false
+  "bundledWebRuntime": false,
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": false,
+      "providers": ["google.com"]
+    }
+  }
 }
