@@ -96,7 +96,7 @@ export default function App() {
         ? prev
         : { ...prev, bills: retainedBills };
     });
-  }, [activeHotelId]);
+  }, [activeHotelId, state.bills]);
 
   // Persist every state change immediately to local offline storage
   useEffect(() => {
