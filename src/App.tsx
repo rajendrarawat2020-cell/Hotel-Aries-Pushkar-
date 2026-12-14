@@ -35,6 +35,7 @@ import { HistoryView } from './components/HistoryView';
 import { MenuAndDataView } from './components/MenuAndDataView';
 import { ReceiptPrintView } from './components/ReceiptPrintView';
 import { RoomsView } from './components/RoomsView';
+import { CloudSync } from './components/CloudSync';
 
 export default function App() {
   const [hotelAccounts, setHotelAccounts] = useState<HotelAccount[]>(() => loadHotelAccounts());
@@ -601,6 +602,10 @@ export default function App() {
           <span>{t.offlineBanner}</span>
         </div>
       )}
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 no-print">
+        <CloudSync state={state} setState={setState} activeHotelId={activeHotelId} hotelAccounts={hotelAccounts} />
+      </div>
 
       {/* Main Content Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-32 md:pb-12 no-print">
