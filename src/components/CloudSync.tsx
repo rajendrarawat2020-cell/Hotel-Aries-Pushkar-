@@ -46,16 +46,16 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
           if (firstSnapshotRef.current) {
             firstSnapshotRef.current = false;
             const local = latestState.current;
-            const merged = mergeBackupIntoState(local, {
+            const merged = mergeBackupIntoState(remote, {
               app: 'Hotel Aries Food Billing',
               version: 2,
               exportedAt: new Date().toISOString(),
-              rooms: remote.rooms,
-              categoriesOrder: remote.categoriesOrder || [],
-              menu: remote.menu,
-              drafts: remote.drafts || {},
-              bills: remote.bills,
-              nextBillSeq: remote.nextBillSeq || 1001,
+              rooms: local.rooms,
+              categoriesOrder: local.categoriesOrder || [],
+              menu: local.menu,
+              drafts: local.drafts || {},
+              bills: local.bills,
+              nextBillSeq: local.nextBillSeq || 1001,
             });
             const mergedJson = JSON.stringify(merged);
             lastCloudJson.current = mergedJson;
