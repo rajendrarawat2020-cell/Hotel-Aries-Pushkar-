@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithCredential,
+  GoogleAuthProvider,
+  signOut,
+  User,
+} from 'firebase/auth';
 import { doc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase';
 import type { HotelAriesState } from '../types/billing';
@@ -115,12 +124,34 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
   const login = async () => {
     setBusy(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      if (Capacitor.isNativePlatform()) {
+        // Native Google account picker, then sign in to the JS Firebase Auth
+        // instance so Firestore's existing UID-based sync keeps working.
+        const result = await FirebaseAuthentication.signInWithGoogle();
+        const idToken = result.credential?.idToken;
+        if (!idToken) throw new Error('Google Sign-In did not return an ID token. Check Android OAuth SHA-1 setup.');
+        const credential = GoogleAuthProvider.credential(idToken);
+        await signInWithCredential(auth, credential);
+      } else {
+        await signInWithPopup(auth, googleProvider);
+      }
     } catch (error: any) {
       const message = error instanceof Error ? error.message : 'Google login failed';
       setStatus(error?.code === 'auth/popup-blocked'
         ? 'Popup was blocked. Allow popups for this site and try again.'
         : message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const logout = async () => {
+    setBusy(true);
+    try {
+      if (Capacitor.isNativePlatform()) await FirebaseAuthentication.signOut();
+      await signOut(auth);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Sign out failed');
     } finally {
       setBusy(false);
     }
@@ -137,7 +168,7 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
           <div className="mt-1 text-xs text-[#64736b]">{status}</div>
         </div>
         {user ? (
-          <button type="button" onClick={() => signOut(auth)} className="rounded-lg border border-[#dfe5e0] px-3 py-2 text-xs font-semibold text-[#173b32]">Sign out</button>
+          <button type="button" onClick={logout} disabled={busy} className="rounded-lg border border-[#dfe5e0] px-3 py-2 text-xs font-semibold text-[#173b32]">Sign out</button>
         ) : (
           <button type="button" disabled={busy} onClick={login} className="rounded-lg bg-[#173b32] px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">
             {busy ? 'Please wait…' : 'Continue with Google'}
