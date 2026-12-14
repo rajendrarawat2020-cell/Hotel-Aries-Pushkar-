@@ -22,6 +22,7 @@ import {
   PrintableBillData,
 } from '../utils/billFormat';
 import { ConfirmDialog } from './ConfirmDialog';
+import { PdfPreview } from './PdfPreview';
 
 interface BillingViewProps {
   rooms: Room[];
@@ -81,6 +82,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
   const [newHotelName, setNewHotelName] = useState('');
   const [hotelError, setHotelError] = useState('');
   const [showPdfFormatOptions, setShowPdfFormatOptions] = useState(false);
+  const [previewFormat, setPreviewFormat] = useState<'a4' | 'thermal' | null>(null);
 
   const qtyByItemId = useMemo(() => {
     const map = new Map<string, number>();
@@ -668,14 +670,23 @@ export const BillingView: React.FC<BillingViewProps> = ({
               <div><h3 className="text-lg font-bold text-[#14221d]">Share Bill PDF</h3><p className="text-xs text-[#5b6962]">Room {activeRoom.name}</p></div>
               <button type="button" onClick={() => setShowPdfFormatOptions(false)} className="min-h-[40px] min-w-[40px] rounded-full border text-xl" aria-label="Close">×</button>
             </div>
-            <button type="button" onClick={() => handleShareBillPdf('a4')} className="w-full min-h-[60px] rounded-xl border border-[#dfe5e0] px-4 text-left flex items-center gap-3 hover:bg-[#f5f6f2]">
+            <button type="button" onClick={() => { setShowPdfFormatOptions(false); setPreviewFormat('a4'); }} className="w-full min-h-[60px] rounded-xl border border-[#dfe5e0] px-4 text-left flex items-center gap-3 hover:bg-[#f5f6f2]">
               <Printer className="w-6 h-6 text-[#173b32]" /><span><strong className="block text-sm">A4 Size</strong><span className="text-xs text-[#5b6962]">Full-page bill PDF</span></span>
             </button>
-            <button type="button" onClick={() => handleShareBillPdf('thermal')} className="w-full min-h-[60px] rounded-xl border border-[#dfe5e0] px-4 text-left flex items-center gap-3 hover:bg-[#f5f6f2]">
+            <button type="button" onClick={() => { setShowPdfFormatOptions(false); setPreviewFormat('thermal'); }} className="w-full min-h-[60px] rounded-xl border border-[#dfe5e0] px-4 text-left flex items-center gap-3 hover:bg-[#f5f6f2]">
               <Printer className="w-6 h-6 text-[#173b32]" /><span><strong className="block text-sm">Thermal Receipt</strong><span className="text-xs text-[#5b6962]">80 mm billing-machine receipt PDF</span></span>
             </button>
           </div>
         </div>
+      )}
+
+      {previewFormat && (
+        <PdfPreview
+          bill={liveBillData}
+          format={previewFormat}
+          onBack={() => setPreviewFormat(null)}
+          onShare={() => handleShareBillPdf(previewFormat)}
+        />
       )}
 
       <ConfirmDialog
