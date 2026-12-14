@@ -24,6 +24,7 @@ import {
   PrintableBillData,
 } from '../utils/billFormat';
 import { ConfirmDialog } from './ConfirmDialog';
+import { PdfPreview } from './PdfPreview';
 
 interface HistoryViewProps {
   rooms: Room[];
@@ -59,6 +60,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
   const [editingItems, setEditingItems] = useState<CartLine[]>([]);
   const [shareBill, setShareBill] = useState<SavedBill | null>(null);
+  const [previewFormat, setPreviewFormat] = useState<'a4' | 'thermal' | null>(null);
 
   const roomNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -190,6 +192,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       onNotify('PDF share could not be opened. Please try again.');
     } finally {
       setShareBill(null);
+      setPreviewFormat(null);
     }
   };
 
@@ -452,21 +455,30 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       )}
 
 
-      {shareBill && (
+      {shareBill && !previewFormat && (
         <div className="fixed inset-0 z-[80] bg-black/45 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Choose PDF format">
           <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <div><h3 className="text-lg font-bold text-[#14221d]">Share Bill PDF</h3><p className="text-xs text-[#5b6962]">{shareBill.billNumber} · Room {roomNameMap.get(shareBill.roomId) || shareBill.roomNameSnapshot}</p></div>
               <button type="button" onClick={() => setShareBill(null)} className="min-h-[40px] min-w-[40px] rounded-full border text-xl" aria-label="Close">×</button>
             </div>
-            <button type="button" onClick={() => handleSharePdf(shareBill, 'a4')} className="w-full min-h-[60px] rounded-xl border border-[#dfe5e0] px-4 text-left flex items-center gap-3 hover:bg-[#f5f6f2]">
+            <button type="button" onClick={() => setPreviewFormat('a4')} className="w-full min-h-[60px] rounded-xl border border-[#dfe5e0] px-4 text-left flex items-center gap-3 hover:bg-[#f5f6f2]">
               <Printer className="w-6 h-6 text-[#173b32]" /><span><strong className="block text-sm">A4 Size</strong><span className="text-xs text-[#5b6962]">Full-page bill PDF</span></span>
             </button>
-            <button type="button" onClick={() => handleSharePdf(shareBill, 'thermal')} className="w-full min-h-[60px] rounded-xl border border-[#dfe5e0] px-4 text-left flex items-center gap-3 hover:bg-[#f5f6f2]">
+            <button type="button" onClick={() => setPreviewFormat('thermal')} className="w-full min-h-[60px] rounded-xl border border-[#dfe5e0] px-4 text-left flex items-center gap-3 hover:bg-[#f5f6f2]">
               <Printer className="w-6 h-6 text-[#173b32]" /><span><strong className="block text-sm">Billing Machine Format</strong><span className="text-xs text-[#5b6962]">80 mm thermal receipt PDF</span></span>
             </button>
           </div>
         </div>
+      )}
+
+      {shareBill && previewFormat && (
+        <PdfPreview
+          bill={toPrintable(shareBill)}
+          format={previewFormat}
+          onBack={() => setPreviewFormat(null)}
+          onShare={() => handleSharePdf(shareBill, previewFormat)}
+        />
       )}
 
       <ConfirmDialog
