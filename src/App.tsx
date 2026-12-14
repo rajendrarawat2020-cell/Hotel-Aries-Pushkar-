@@ -604,7 +604,7 @@ export default function App() {
       )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 no-print">
-        <CloudSync state={state} setState={setState} activeHotelId={activeHotelId} hotelAccounts={hotelAccounts} />
+        <CloudSync state={state} setState={setState} activeHotelId={activeHotelId} />
       </div>
 
       {/* Main Content Container */}
