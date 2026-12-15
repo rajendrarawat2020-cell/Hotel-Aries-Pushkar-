@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pencil, Plus, ReceiptText, UtensilsCrossed, X } from 'lucide-react';
+import { CheckCircle2, Pencil, Plus, ReceiptText, UtensilsCrossed, X, RotateCcw } from 'lucide-react';
 import { Translations } from '../data/translations';
 import { CartLine, Room, SavedBill } from '../types/billing';
 import { formatRupees } from '../utils/billFormat';
@@ -14,6 +14,8 @@ interface RoomsViewProps {
   onSelectRoomForHistory: (roomId: string) => void;
   onAddRoom: (name: string) => { ok: boolean; error?: string };
   onRenameRoom: (roomId: string, newName: string) => { ok: boolean; error?: string };
+  onCompleteRoom: (roomId: string) => void;
+  onRestoreRoom: (roomId: string) => void;
 }
 
 export const RoomsView: React.FC<RoomsViewProps> = ({
@@ -26,6 +28,8 @@ export const RoomsView: React.FC<RoomsViewProps> = ({
   onSelectRoomForHistory,
   onAddRoom,
   onRenameRoom,
+  onCompleteRoom,
+  onRestoreRoom,
 }) => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newRoomName, setNewRoomName] = useState('');
@@ -34,8 +38,12 @@ export const RoomsView: React.FC<RoomsViewProps> = ({
   const [renamingRoom, setRenamingRoom] = useState<Room | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [renameError, setRenameError] = useState('');
+  const [folder, setFolder] = useState<'active' | 'completed'>('active');
 
-  const openTabsCount = rooms.filter((r) => (drafts[r.id]?.length ?? 0) > 0).length;
+  const activeRooms = rooms.filter((room) => !room.isCompleted);
+  const completedRooms = rooms.filter((room) => room.isCompleted);
+  const visibleRooms = folder === 'active' ? activeRooms : completedRooms;
+  const openTabsCount = activeRooms.filter((r) => (drafts[r.id]?.length ?? 0) > 0).length;
   const totalUnpaidAmount = bills
     .filter((b) => b.status === 'unpaid')
     .reduce((sum, b) => sum + b.total, 0);
@@ -104,7 +112,7 @@ export const RoomsView: React.FC<RoomsViewProps> = ({
         <div>
           <p className="text-xs text-[#5b6962]">{t.navRooms}</p>
           <p className="mt-1 text-xl sm:text-2xl font-bold text-[#14221d] tabular-nums font-mono">
-            {rooms.length}
+            {activeRooms.length}
           </p>
         </div>
         <div className="border-l border-[#dfe5e0] pl-3 sm:pl-5">
@@ -127,9 +135,14 @@ export const RoomsView: React.FC<RoomsViewProps> = ({
         </div>
       </div>
 
+      <div className="flex gap-2">
+        <button type="button" onClick={() => setFolder('active')} className={`min-h-[42px] px-4 rounded-xl text-sm font-semibold ${folder === 'active' ? 'bg-[#173b32] text-white' : 'bg-white border border-[#dfe5e0] text-[#173b32]'}`}>Active Rooms ({activeRooms.length})</button>
+        <button type="button" onClick={() => setFolder('completed')} className={`min-h-[42px] px-4 rounded-xl text-sm font-semibold ${folder === 'completed' ? 'bg-[#173b32] text-white' : 'bg-white border border-[#dfe5e0] text-[#173b32]'}`}>Completed Folder ({completedRooms.length})</button>
+      </div>
+
       {/* Room Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {rooms.map((room) => {
+        {visibleRooms.map((room) => {
           const roomDraft = drafts[room.id] || [];
           const draftItemsCount = roomDraft.reduce((s, l) => s + l.qty, 0);
           const draftTotal = roomDraft.reduce((s, l) => s + l.price * l.qty, 0);
@@ -204,28 +217,28 @@ export const RoomsView: React.FC<RoomsViewProps> = ({
                 </div>
               </div>
 
-              <div className="mt-5 flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => onSelectRoomForBilling(room.id)}
-                  className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#173b32] text-white text-sm font-semibold hover:bg-[#112c25] active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap"
-                >
-                  <UtensilsCrossed className="w-4 h-4" />
-                  {t.openBilling}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSelectRoomForHistory(room.id)}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-[#14221d] text-sm font-medium hover:bg-[#edf3ef] active:scale-[0.98] transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <ReceiptText className="w-4 h-4 text-[#5b6962]" />
-                  {t.viewHistory}
-                </button>
+              <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                {folder === 'active' ? (
+                  <>
+                    <button type="button" onClick={() => onSelectRoomForBilling(room.id)} className="flex-1 min-h-[44px] px-3 rounded-xl bg-[#173b32] text-white text-sm font-semibold inline-flex items-center justify-center gap-2"><UtensilsCrossed className="w-4 h-4" />{t.openBilling}</button>
+                    <button type="button" onClick={() => onSelectRoomForHistory(room.id)} className="min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-sm font-medium inline-flex items-center gap-1.5"><ReceiptText className="w-4 h-4" />{t.viewHistory}</button>
+                    {roomBills.length > 0 && roomBills.every((bill) => bill.status === 'paid') && draftItemsCount === 0 && (
+                      <button type="button" onClick={() => onCompleteRoom(room.id)} className="w-full min-h-[42px] rounded-xl bg-[#1f6e43] text-white text-sm font-semibold inline-flex items-center justify-center gap-2"><CheckCircle2 className="w-4 h-4" />Complete</button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => onSelectRoomForHistory(room.id)} className="flex-1 min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-sm font-semibold inline-flex items-center justify-center gap-1.5"><ReceiptText className="w-4 h-4" />View / Edit Bills</button>
+                    <button type="button" onClick={() => onRestoreRoom(room.id)} className="min-h-[44px] px-3 rounded-xl bg-[#173b32] text-white text-sm font-semibold inline-flex items-center gap-1.5"><RotateCcw className="w-4 h-4" />Restore</button>
+                  </>
+                )}
               </div>
             </article>
           );
         })}
       </div>
+
+      {visibleRooms.length === 0 && <div className="rounded-2xl border border-[#dfe5e0] bg-white p-8 text-center text-sm text-[#5b6962]">{folder === 'active' ? 'No active rooms.' : 'No completed rooms yet.'}</div>}
 
       {/* Add Room Modal */}
       {showAddModal && (
