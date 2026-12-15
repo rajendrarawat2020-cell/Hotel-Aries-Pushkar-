@@ -325,6 +325,7 @@ export function parseAndValidateBackup(rawText: string): { ok: true; data: Parse
         guestName: String(r.guestName || ''),
         guestPhone: String(r.guestPhone || ''),
         createdAt: String(r.createdAt || new Date().toISOString()),
+        isCompleted: r.isCompleted === true,
       }));
 
     if (safeRooms.length === 0) {
@@ -446,7 +447,16 @@ export function mergeBackupIntoState(
   const mergedRooms = [...current.rooms];
 
   for (const br of backup.rooms) {
-    if (!roomMap.has(br.id) && !existingNames.has(br.name.toLowerCase())) {
+    const existing = roomMap.get(br.id);
+    if (existing) {
+      // Preserve a completed status arriving from the other device during initial sync.
+      if (br.isCompleted && !existing.isCompleted) {
+        const updated = { ...existing, isCompleted: true };
+        const index = mergedRooms.findIndex((room) => room.id === br.id);
+        if (index >= 0) mergedRooms[index] = updated;
+        roomMap.set(br.id, updated);
+      }
+    } else if (!existingNames.has(br.name.toLowerCase())) {
       mergedRooms.push(br);
       roomMap.set(br.id, br);
       existingNames.add(br.name.toLowerCase());
