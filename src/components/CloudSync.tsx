@@ -6,6 +6,10 @@ import {
   signInWithPopup,
   signInWithCredential,
   GoogleAuthProvider,
+  EmailAuthProvider,
+  signInWithEmailAndPassword,
+  sendPasswordResetEmail,
+  linkWithCredential,
   signOut,
   User,
 } from 'firebase/auth';
@@ -22,21 +26,26 @@ type Props = {
 
 export function CloudSync({ state, setState, activeHotelId }: Props) {
   const [user, setUser] = useState<User | null>(null);
-  const [status, setStatus] = useState('Not signed in');
+  const [status, setStatus] = useState('Please sign in to sync devices');
   const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const readyRef = useRef(false);
   const firstSnapshotRef = useRef(true);
   const latestState = useRef(state);
   const lastCloudJson = useRef('');
   latestState.current = state;
 
+  const hasPasswordLogin = !!user?.providerData.some((provider) => provider.providerId === 'password');
+
   useEffect(() => {
     return onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
+      if (nextUser?.email) setEmail(nextUser.email);
       readyRef.current = false;
       firstSnapshotRef.current = true;
       lastCloudJson.current = '';
-      setStatus(nextUser ? 'Connecting to cloud…' : 'Not signed in');
+      setStatus(nextUser ? 'Connecting to cloud…' : 'Please sign in to sync devices');
     });
   }, []);
 
@@ -121,17 +130,84 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
     return () => window.clearTimeout(timer);
   }, [state, user, activeHotelId]);
 
-  const login = async () => {
+  const loginWithEmail = async () => {
+    setBusy(true);
+    setStatus('Signing in…');
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+      setPassword('');
+      setStatus('Login successful. Connecting to cloud…');
+    } catch (error: any) {
+      const messages: Record<string, string> = {
+        'auth/invalid-credential': 'Email or password is incorrect.',
+        'auth/invalid-login-credentials': 'Email or password is incorrect.',
+        'auth/user-not-found': 'This email is not registered. Use the existing Google login once to set up your shared password.',
+        'auth/wrong-password': 'Email or password is incorrect.',
+        'auth/too-many-requests': 'Too many attempts. Please try again later.',
+        'auth/operation-not-allowed': 'Email/Password sign-in is not enabled in Firebase yet.',
+      };
+      setStatus(messages[error?.code] || (error instanceof Error ? error.message : 'Login failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendResetLink = async () => {
+    if (!email.trim()) {
+      setStatus('Enter your Gmail address first.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      setStatus('Password reset link sent. Check your email inbox.');
+    } catch (error: any) {
+      setStatus(error?.code === 'auth/user-not-found'
+        ? 'This email is not registered yet. First set up password login using the existing Google login.'
+        : (error instanceof Error ? error.message : 'Could not send reset email'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setupSharedPassword = async () => {
+    if (!user?.email) {
+      setStatus('Your signed-in Google account has no email address.');
+      return;
+    }
+    if (password.length < 6) {
+      setStatus('Choose a password with at least 6 characters.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const credential = EmailAuthProvider.credential(user.email, password);
+      await linkWithCredential(user, credential);
+      setPassword('');
+      setStatus('Shared email and password login is ready. The existing cloud data UID is unchanged.');
+    } catch (error: any) {
+      const messages: Record<string, string> = {
+        'auth/provider-already-linked': 'Email and password login is already linked to this account. Sign out and use the email/password login.',
+        'auth/email-already-in-use': 'This email is already linked to another Firebase account. Stop here so existing bills are not separated.',
+        'auth/credential-already-in-use': 'This email/password is already linked to another Firebase account. Stop here so existing bills are not separated.',
+        'auth/operation-not-allowed': 'Enable Email/Password in Firebase Authentication settings first.',
+        'auth/weak-password': 'Choose a stronger password with at least 6 characters.',
+        'auth/requires-recent-login': 'Sign out, sign in with Google again, then set the password immediately.',
+      };
+      setStatus(messages[error?.code] || (error instanceof Error ? error.message : 'Could not set up password login'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loginWithGoogleForSetup = async () => {
     setBusy(true);
     try {
       if (Capacitor.isNativePlatform()) {
-        // Native Google account picker, then sign in to the JS Firebase Auth
-        // instance so Firestore's existing UID-based sync keeps working.
         const result = await FirebaseAuthentication.signInWithGoogle();
         const idToken = result.credential?.idToken;
         if (!idToken) throw new Error('Google Sign-In did not return an ID token. Check Android OAuth SHA-1 setup.');
-        const credential = GoogleAuthProvider.credential(idToken);
-        await signInWithCredential(auth, credential);
+        await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
       } else {
         await signInWithPopup(auth, googleProvider);
       }
@@ -150,6 +226,7 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
     try {
       if (Capacitor.isNativePlatform()) await FirebaseAuthentication.signOut();
       await signOut(auth);
+      setPassword('');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Sign out failed');
     } finally {
@@ -158,23 +235,60 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
   };
 
   return (
-    <section className="mx-auto mb-4 max-w-7xl rounded-xl border border-[#dfe5e0] bg-white px-4 py-3 no-print">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-sm font-semibold text-[#173b32]">Google Account · Cloud Sync</div>
-          <div className="truncate text-xs text-[#64736b]">
-            {user ? user.email : 'Sign in with your official Google account to sync devices'}
-          </div>
-          <div className="mt-1 text-xs text-[#64736b]">{status}</div>
-        </div>
-        {user ? (
-          <button type="button" onClick={logout} disabled={busy} className="rounded-lg border border-[#dfe5e0] px-3 py-2 text-xs font-semibold text-[#173b32]">Sign out</button>
-        ) : (
-          <button type="button" disabled={busy} onClick={login} className="rounded-lg bg-[#173b32] px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">
-            {busy ? 'Please wait…' : 'Continue with Google'}
-          </button>
-        )}
+    <section className="mx-auto mb-4 max-w-7xl rounded-xl border border-[#dfe5e0] bg-white px-4 py-4 no-print">
+      <div className="mb-3">
+        <div className="text-sm font-semibold text-[#173b32]">Food Bill · Shared Account & Cloud Sync</div>
+        <div className="mt-1 text-xs text-[#64736b]">{status}</div>
       </div>
+
+      {user ? (
+        <div className="space-y-3">
+          <div className="rounded-lg bg-[#f5f6f2] px-3 py-2">
+            <div className="text-xs text-[#64736b]">Signed in as</div>
+            <div className="truncate text-sm font-semibold text-[#173b32]">{user.email}</div>
+            <div className="mt-1 text-xs text-[#64736b]">{hasPasswordLogin ? 'Email + Password login is enabled for this shared account.' : 'One-time setup: add a password to this existing Google account. Your cloud data UID will remain the same.'}</div>
+          </div>
+          {!hasPasswordLogin && (
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-[#33463d]" htmlFor="shared-account-password">Create one shared password (minimum 6 characters)</label>
+              <input
+                id="shared-account-password"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Create password for all staff"
+                className="w-full rounded-lg border border-[#dfe5e0] px-3 py-2.5 text-sm outline-none focus:border-[#173b32]"
+              />
+              <button type="button" disabled={busy || password.length < 6} onClick={setupSharedPassword} className="w-full rounded-lg bg-[#173b32] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">
+                {busy ? 'Please wait…' : 'Set up shared password'}
+              </button>
+            </div>
+          )}
+          <button type="button" onClick={logout} disabled={busy} className="rounded-lg border border-[#dfe5e0] px-3 py-2 text-xs font-semibold text-[#173b32] disabled:opacity-50">Sign out</button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <label className="block text-xs font-semibold text-[#33463d]" htmlFor="shared-account-email">Gmail / Email ID</label>
+            <input id="shared-account-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Enter your Gmail address" className="w-full rounded-lg border border-[#dfe5e0] px-3 py-2.5 text-sm outline-none focus:border-[#173b32]" />
+          </div>
+          <div className="space-y-1">
+            <label className="block text-xs font-semibold text-[#33463d]" htmlFor="shared-account-login-password">Password</label>
+            <input id="shared-account-login-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && email.trim() && password) void loginWithEmail(); }} placeholder="Enter shared password" className="w-full rounded-lg border border-[#dfe5e0] px-3 py-2.5 text-sm outline-none focus:border-[#173b32]" />
+          </div>
+          <button type="button" disabled={busy || !email.trim() || !password} onClick={loginWithEmail} className="w-full rounded-lg bg-[#173b32] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+            {busy ? 'Please wait…' : 'Login'}
+          </button>
+          <button type="button" disabled={busy} onClick={sendResetLink} className="text-xs font-semibold text-[#315e50] underline disabled:opacity-50">Forgot Password?</button>
+          <div className="border-t border-[#e8ece8] pt-3">
+            <div className="mb-2 text-xs text-[#64736b]">First-time setup only: sign in with the existing Google account once, then create the shared password above.</div>
+            <button type="button" disabled={busy} onClick={loginWithGoogleForSetup} className="w-full rounded-lg border border-[#dfe5e0] px-4 py-2.5 text-xs font-semibold text-[#173b32] disabled:opacity-50">
+              {busy ? 'Please wait…' : 'Continue with Google (one-time setup)'}
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
