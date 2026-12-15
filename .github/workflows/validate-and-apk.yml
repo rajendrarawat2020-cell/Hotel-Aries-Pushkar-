@@ -8,6 +8,7 @@ on:
       - food-bill-native-pdf-share-icon-fix
       - food-bill-history-pdf-share-formats
       - main
+      - feature/shared-email-password-login
   workflow_dispatch:
 permissions:
   contents: read
