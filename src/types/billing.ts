@@ -8,6 +8,7 @@ export interface Room {
   guestName: string;
   guestPhone: string;
   createdAt: string;
+  isCompleted?: boolean;
 }
 
 export interface MenuItem {
