@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Share } from '@capacitor/share';
+import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import {
   CheckCircle2,
@@ -434,15 +435,31 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     {bill.status === 'paid' ? t.markUnpaid : t.markPaid}
                   </button>
 
-                  <a
-                    href={waUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const text = formatWhatsAppBillText(printable);
+                        if (Capacitor.isNativePlatform()) {
+                          await Share.share({ title: 'Food Bill - ' + bill.billNumber, text, dialogTitle: 'Share bill via WhatsApp Business' });
+                        } else {
+                          const phone = bill.guestPhone ? bill.guestPhone.replace(/\\D/g, '') : '';
+                          const normalizedPhone = phone.length === 10 ? '91' + phone : phone;
+                          const url = normalizedPhone
+                            ? 'https://wa.me/' + normalizedPhone + '?text=' + encodeURIComponent(text)
+                            : 'https://wa.me/?text=' + encodeURIComponent(text);
+                          window.open(url, '_blank', 'noopener,noreferrer');
+                        }
+                      } catch (error) {
+                        console.error('WhatsApp sharing failed', error);
+                        onNotify('Sharing could not be opened. Please try again.');
+                      }
+                    }}
                     className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1f6e43] text-white text-xs font-semibold hover:bg-[#185936] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <MessageCircle className="w-4 h-4" />
                     {t.shareWhatsApp}
-                  </a>
+                  </button>
 
                   <button
                     type="button"
