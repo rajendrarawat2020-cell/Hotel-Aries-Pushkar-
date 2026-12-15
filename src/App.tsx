@@ -386,6 +386,48 @@ export default function App() {
     notify(`Saved ${billNumber} for Room ${activeRoom.name}.`);
   }, [activeRoom, state.drafts, state.nextBillSeq, activeHotel, notify]);
 
+  // Create a combined bill while preserving every original history record.
+  const handleMergeBills = useCallback((billIds: string[]) => {
+    const uniqueIds = Array.from(new Set(billIds));
+    if (uniqueIds.length < 2) { notify('Select at least 2 bills from the same room.'); return; }
+    setState((prev) => {
+      const selected = prev.bills.filter((bill) => uniqueIds.includes(bill.id));
+      if (selected.length !== uniqueIds.length || new Set(selected.map((bill) => bill.roomId)).size !== 1) {
+        notify('Bills must belong to the same room. No changes were made.');
+        return prev;
+      }
+      const roomId = selected[0].roomId;
+      const room = prev.rooms.find((item) => item.id === roomId);
+      const mergedLines = new Map<string, (typeof selected)[number]['items'][number]>();
+      for (const bill of selected) {
+        for (const line of bill.items) {
+          const key = [line.itemId, line.name.trim().toLowerCase(), line.price].join('|');
+          const existing = mergedLines.get(key);
+          if (existing) existing.qty += line.qty;
+          else mergedLines.set(key, { ...line });
+        }
+      }
+      const items = Array.from(mergedLines.values());
+      const total = items.reduce((sum, line) => sum + line.price * line.qty, 0);
+      const latest = [...selected].sort((x, y) => new Date(y.createdAt).getTime() - new Date(x.createdAt).getTime())[0];
+      const combined: SavedBill = {
+        id: 'bill-merge-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+        billNumber: 'HA-' + prev.nextBillSeq,
+        roomId,
+        roomNameSnapshot: room?.name || latest.roomNameSnapshot,
+        guestName: latest.guestName || selected.find((bill) => bill.guestName)?.guestName || '',
+        guestPhone: latest.guestPhone || selected.find((bill) => bill.guestPhone)?.guestPhone || '',
+        createdAt: new Date().toISOString(),
+        items,
+        total,
+        status: selected.every((bill) => bill.status === 'paid') ? 'paid' : 'unpaid',
+        hotelName: activeHotel?.name || latest.hotelName || 'Hotel Aries Pushkar',
+      };
+      notify('Created combined bill ' + combined.billNumber + '. Original bills are safe.');
+      return { ...prev, bills: [combined, ...prev.bills], nextBillSeq: prev.nextBillSeq + 1 };
+    });
+  }, [activeHotel, notify]);
+
   // History Operations
   const handleToggleBillStatus = useCallback(
     (billId: string) => {
@@ -685,6 +727,7 @@ export default function App() {
             onReopenBill={handleReopenBill}
             onDeleteBill={handleDeleteBill}
             onUpdateBill={(billId, items) => setState((prev) => ({ ...prev, bills: prev.bills.map((bill) => bill.id === billId ? { ...bill, items, total: items.reduce((sum, line) => sum + line.price * line.qty, 0) } : bill) }))}
+            onMergeBills={handleMergeBills}
             onPrintBill={handlePrintBill}
             hotelName={activeHotel?.name || 'Hotel Aries Pushkar'}
             onNotify={notify}
