@@ -81,11 +81,11 @@ export default function App() {
   const isOnline = useOnlineStatus();
   const t = useMemo(() => getTranslations(state.language), [state.language]);
 
-  // Automatically expire food bills older than three calendar months.
+  // Automatically expire food bills older than one calendar month.
   // This runs on app startup and whenever cloud/local state is refreshed.
   useEffect(() => {
     const cutoff = new Date();
-    cutoff.setMonth(cutoff.getMonth() - 3);
+    cutoff.setMonth(cutoff.getMonth() - 1);
     setState((prev) => {
       const retainedBills = prev.bills.filter((bill) => {
         const createdAt = new Date(bill.createdAt).getTime();
@@ -200,6 +200,24 @@ export default function App() {
       window.print();
     }, 80);
   }, []);
+
+  const handleCompleteRoom = useCallback((roomId: string) => {
+    setState((prev) => {
+      const roomBills = prev.bills.filter((bill) => bill.roomId === roomId);
+      const hasDraft = (prev.drafts[roomId] || []).length > 0;
+      if (!roomBills.length || hasDraft || roomBills.some((bill) => bill.status !== 'paid')) {
+        notify('Room can be completed only when all bills are paid and no running items remain.');
+        return prev;
+      }
+      return { ...prev, rooms: prev.rooms.map((room) => room.id === roomId ? { ...room, isCompleted: true } : room) };
+    });
+    notify('Room moved to Completed Folder.');
+  }, [notify]);
+
+  const handleRestoreRoom = useCallback((roomId: string) => {
+    setState((prev) => ({ ...prev, rooms: prev.rooms.map((room) => room.id === roomId ? { ...room, isCompleted: false } : room) }));
+    notify('Room moved back to Active Rooms.');
+  }, [notify]);
 
   // Room Operations
   const handleAddRoom = useCallback(
@@ -685,6 +703,8 @@ export default function App() {
             }}
             onAddRoom={handleAddRoom}
             onRenameRoom={handleRenameRoom}
+            onCompleteRoom={handleCompleteRoom}
+            onRestoreRoom={handleRestoreRoom}
           />
         )}
 
