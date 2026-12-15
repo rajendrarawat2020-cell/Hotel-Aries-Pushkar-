@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Share } from '@capacitor/share';
+import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import {
   MessageCircle,
@@ -18,6 +19,7 @@ import { Translations } from '../data/translations';
 import { CartLine, HotelAccount, MenuItem, Room } from '../types/billing';
 import {
   buildWhatsAppUrl,
+  formatWhatsAppBillText,
   formatRupees,
   PrintableBillData,
 } from '../utils/billFormat';
@@ -343,15 +345,31 @@ export const BillingView: React.FC<BillingViewProps> = ({
           </button>
 
           {cart.length > 0 ? (
-            <a
-              href={whatsAppUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const text = formatWhatsAppBillText(liveBillData);
+                  if (Capacitor.isNativePlatform()) {
+                    await Share.share({ title: 'Food Bill', text, dialogTitle: 'Share bill via WhatsApp Business' });
+                  } else {
+                    const phone = liveBillData.guestPhone ? liveBillData.guestPhone.replace(/\\D/g, '') : '';
+                    const normalizedPhone = phone.length === 10 ? '91' + phone : phone;
+                    const url = normalizedPhone
+                      ? 'https://wa.me/' + normalizedPhone + '?text=' + encodeURIComponent(text)
+                      : 'https://wa.me/?text=' + encodeURIComponent(text);
+                    window.open(url, '_blank', 'noopener,noreferrer');
+                  }
+                } catch (error) {
+                  console.error('WhatsApp sharing failed', error);
+                  onNotify('Sharing could not be opened. Please try again.');
+                }
+              }}
               className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#1f6e43] text-white text-sm font-semibold hover:bg-[#185936] active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
               <MessageCircle className="w-4 h-4" />
               {t.shareWhatsApp}
-            </a>
+            </button>
           ) : (
             <button
               type="button"
