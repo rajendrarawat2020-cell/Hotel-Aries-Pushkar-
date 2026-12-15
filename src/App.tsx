@@ -113,7 +113,7 @@ export default function App() {
 
   // Keep activeRoomId always pointing to a valid room
   const activeRoom = useMemo(() => {
-    return state.rooms.find((r) => r.id === activeRoomId) || state.rooms[0];
+    return state.rooms.find((r) => r.id === activeRoomId && !r.isCompleted) || state.rooms.find((r) => !r.isCompleted);
   }, [state.rooms, activeRoomId]);
 
   const activeCart = useMemo(
@@ -202,6 +202,8 @@ export default function App() {
   }, []);
 
   const handleCompleteRoom = useCallback((roomId: string) => {
+    const nextActiveRoom = state.rooms.find((room) => room.id !== roomId && !room.isCompleted);
+    setActiveRoomId(nextActiveRoom?.id || '');
     setState((prev) => {
       const roomBills = prev.bills.filter((bill) => bill.roomId === roomId);
       const hasDraft = (prev.drafts[roomId] || []).length > 0;
@@ -212,9 +214,10 @@ export default function App() {
       return { ...prev, rooms: prev.rooms.map((room) => room.id === roomId ? { ...room, isCompleted: true } : room) };
     });
     notify('Room moved to Completed Folder.');
-  }, [notify]);
+  }, [notify, state.rooms]);
 
   const handleRestoreRoom = useCallback((roomId: string) => {
+    setActiveRoomId(roomId);
     setState((prev) => ({ ...prev, rooms: prev.rooms.map((room) => room.id === roomId ? { ...room, isCompleted: false } : room) }));
     notify('Room moved back to Active Rooms.');
   }, [notify]);
