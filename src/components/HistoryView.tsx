@@ -442,6 +442,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         const text = formatWhatsAppBillText(printable);
                         if (Capacitor.isNativePlatform()) {
                           await Share.share({ title: 'Food Bill - ' + bill.billNumber, text, dialogTitle: 'Share bill via WhatsApp Business' });
+                        } else if (typeof navigator.share === 'function') {
+                          await navigator.share({ title: 'Food Bill - ' + bill.billNumber, text });
                         } else {
                           const phone = bill.guestPhone ? bill.guestPhone.replace(/\\D/g, '') : '';
                           const normalizedPhone = phone.length === 10 ? '91' + phone : phone;
