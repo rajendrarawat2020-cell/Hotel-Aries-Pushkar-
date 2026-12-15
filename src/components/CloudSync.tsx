@@ -292,3 +292,5 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
     </section>
   );
 }
+
+// Shared email/password authentication is linked to the existing Google UID to preserve cloud records.
