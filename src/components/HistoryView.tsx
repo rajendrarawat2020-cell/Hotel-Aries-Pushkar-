@@ -195,7 +195,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       y += lineHeight + 2;
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(isThermal ? 10 : 14);
-      doc.text('Total Amount- Rs ' + formatRupees(data.total), width / 2, y, { align: 'center' });
+      doc.text('Total Amount: Rs ' + formatRupees(data.total), width / 2, y, { align: 'center' });
       y += lineHeight + 2;
       doc.setLineDashPattern([1, 1], 0);
       doc.line(margin, y, right, y);
@@ -453,7 +453,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1f6e43] text-white text-xs font-semibold hover:bg-[#185936] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <MessageCircle className="w-4 h-4" />
-                    {t.shareWhatsApp}
+                    WhatsApp Business
                   </button>
 
                   <button
