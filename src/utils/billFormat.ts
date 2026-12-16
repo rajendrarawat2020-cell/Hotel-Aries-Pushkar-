@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { BillStatus, CartLine } from '../types/billing';
 
 export function formatRupees(amount: number): string {
@@ -71,8 +72,13 @@ export function buildWhatsAppUrl(bill: PrintableBillData): string {
   const phone = sanitizeWhatsAppPhone(bill.guestPhone);
   const params = phone ? `phone=${phone}&text=${text}` : `text=${text}`;
 
-  // Use WhatsApp's verified HTTPS link so it can open correctly from
-  // both the installed Android app (Capacitor) and the Windows/mobile PWA.
+  // In the Android APK, explicitly target WhatsApp Business.
+  // Keep the standard HTTPS share link for browser/PWA users.
+  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+    const query = phone ? `phone=${phone}&text=${text}` : `text=${text}`;
+    return `intent://send?${query}#Intent;scheme=whatsapp;package=com.whatsapp.w4b;end`;
+  }
+
   return phone
     ? `https://wa.me/${phone}?text=${text}`
     : `https://wa.me/?text=${text}`;
