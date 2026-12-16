@@ -212,7 +212,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
       y += lineHeight + 2;
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(isThermal ? 10 : 14);
-      doc.text('Total Amount- Rs ' + formatRupees(totalAmount), width / 2, y, { align: 'center' });
+      doc.text('Total Amount: Rs ' + formatRupees(totalAmount), width / 2, y, { align: 'center' });
       y += lineHeight + 2;
       doc.setLineDashPattern([1, 1], 0);
       doc.line(margin, y, right, y);
@@ -359,13 +359,12 @@ export const BillingView: React.FC<BillingViewProps> = ({
               type="button"
               onClick={() => {
                 const whatsappUrl = buildWhatsAppUrl(liveBillData);
-                const opened = window.open(whatsappUrl, '_blank');
-                if (!opened) window.location.assign(whatsappUrl);
+                window.location.href = whatsappUrl;
               }}
               className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#1f6e43] text-white text-sm font-semibold hover:bg-[#185936] active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
               <MessageCircle className="w-4 h-4" />
-              {t.shareWhatsApp}
+              WhatsApp Business
             </button>
           ) : (
             <button
@@ -374,7 +373,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
               className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#1f6e43] text-white text-sm font-semibold opacity-45 pointer-events-none inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
               <MessageCircle className="w-4 h-4" />
-              {t.shareWhatsApp}
+              WhatsApp Business
             </button>
           )}
         </div>
