@@ -546,9 +546,9 @@ export default function App() {
     (itemId: string) => {
       setState((prev) => ({
         ...prev,
-        menu: prev.menu.filter((m) => m.id !== itemId || m.isOriginal),
+        menu: prev.menu.filter((m) => m.id !== itemId),
       }));
-      notify('Removed custom menu item.');
+      notify('Menu item deleted.');
     },
     [notify]
   );
