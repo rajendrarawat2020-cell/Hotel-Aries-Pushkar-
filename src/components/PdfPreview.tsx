@@ -10,6 +10,7 @@ interface PdfPreviewProps {
 
 export const PdfPreview: React.FC<PdfPreviewProps> = ({ bill, format, onBack, onShare }) => {
   const thermal = format === 'thermal';
+  const dottedRule = 'border-t border-dotted border-black';
   return (
     <div className="fixed inset-0 z-[100] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="PDF preview">
       <div className="w-full h-[96dvh] sm:h-[90vh] sm:max-w-3xl bg-[#eef1ed] rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl">
@@ -27,17 +28,26 @@ export const PdfPreview: React.FC<PdfPreviewProps> = ({ bill, format, onBack, on
               {bill.guestPhone && <p><b>Mobile:</b> {bill.guestPhone}</p>}
               <p><b>Date:</b> {formatDateTime(bill.createdAt)}</p>
             </div>
-            <div className="border-t border-dashed border-black my-3" />
+            <div className={`${dottedRule} my-3`} />
             <div className={`grid grid-cols-[1fr_32px_72px] gap-1 font-bold ${thermal ? 'text-[10px]' : 'text-sm'}`}><span>ITEM</span><span className="text-right">QTY</span><span className="text-right">AMOUNT</span></div>
-            <div className="border-t border-dashed border-black my-2" />
+            <div className={`${dottedRule} my-2`} />
             <div className={`space-y-2 ${thermal ? 'text-[10px]' : 'text-sm'}`}>
               {bill.items.map((item, index) => <div key={item.itemId + '-' + index} className="grid grid-cols-[1fr_32px_72px] gap-1 items-start"><span className="break-words">{item.name}</span><span className="text-right">{item.qty}</span><span className="text-right whitespace-nowrap">Rs {formatRupees(item.price * item.qty)}</span></div>)}
             </div>
-            <div className="border-t border-black my-3" />
-            <p className={`text-right font-bold ${thermal ? 'text-sm' : 'text-xl'}`}>TOTAL: Rs {formatRupees(bill.total)}</p>
-            {bill.status && <p className="text-center text-xs mt-3 font-bold">{bill.status === 'paid' ? 'PAID' : 'UNPAID'}</p>}
-            <div className="border-t border-dashed border-black my-3" />
-            <p className={`text-center ${thermal ? 'text-xs' : 'text-sm'}`}>Have a great stay!</p>
+            <div className={`${dottedRule} my-3`} />
+            <div className={`py-2 text-center font-bold ${thermal ? 'text-sm' : 'text-xl'}`}>
+              Total Amount- ₹{formatRupees(bill.total)}
+            </div>
+            <div className={dottedRule} />
+            {bill.status && (
+              <>
+                <div className={`py-2 text-center font-bold ${thermal ? 'text-xs' : 'text-sm'}`}>
+                  {bill.status === 'paid' ? 'Paid' : 'Unpaid'}
+                </div>
+                <div className={dottedRule} />
+              </>
+            )}
+            <p className={`text-center mt-2 ${thermal ? 'text-xs' : 'text-sm'}`}>Have a great stay!</p>
           </div>
         </div>
         <div className="shrink-0 bg-white border-t border-[#dfe5e0] p-3 flex gap-3">
