@@ -216,6 +216,18 @@ export default function App() {
     notify('Room moved to Completed Folder.');
   }, [notify, state.rooms]);
 
+  const handleDeleteRoom = useCallback((roomId: string) => {
+    const room = state.rooms.find((item) => item.id === roomId);
+    if (!room) return;
+    const nextRoom = state.rooms.find((item) => item.id !== roomId && !item.isCompleted);
+    setState((prev) => {
+      const { [roomId]: _removedDraft, ...remainingDrafts } = prev.drafts;
+      return { ...prev, rooms: prev.rooms.filter((item) => item.id !== roomId), drafts: remainingDrafts };
+    });
+    if (activeRoomId === roomId) setActiveRoomId(nextRoom?.id || '');
+    notify(`Room ${room.name} deleted. Saved bill history has been retained.`);
+  }, [state.rooms, activeRoomId, notify]);
+
   const handleRestoreRoom = useCallback((roomId: string) => {
     setActiveRoomId(roomId);
     setState((prev) => ({ ...prev, rooms: prev.rooms.map((room) => room.id === roomId ? { ...room, isCompleted: false } : room) }));
@@ -761,6 +773,7 @@ export default function App() {
           <MenuAndDataView
             state={state}
             t={t}
+            onDeleteRoom={handleDeleteRoom}
             onUpdateMenuItem={handleUpdateMenuItem}
             onResetSingleMenuItem={handleResetSingleMenuItem}
             onDeleteCustomMenuItem={handleDeleteCustomMenuItem}
