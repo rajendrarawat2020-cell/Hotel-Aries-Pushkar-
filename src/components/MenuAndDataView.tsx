@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
   Copy,
   Download,
@@ -67,6 +68,7 @@ export const MenuAndDataView: React.FC<MenuAndDataViewProps> = ({
 
   // Backup / Restore state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const excelInputRef = useRef<HTMLInputElement | null>(null);
   const [pasteJsonOpen, setPasteJsonOpen] = useState(false);
   const [pastedJson, setPastedJson] = useState('');
   const [restorePreview, setRestorePreview] = useState<ParsedBackupPreview | null>(null);
@@ -126,6 +128,56 @@ export const MenuAndDataView: React.FC<MenuAndDataViewProps> = ({
     setCustomCategoryInput('');
     setAddItemError('');
     setShowAddItemModal(false);
+  };
+
+  const handleExportMenuExcel = () => {
+    const rows = state.menu.map((item) => ({ Category: item.category, 'Item Name': item.name, Price: item.price }));
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    worksheet['!cols'] = [{ wch: 24 }, { wch: 32 }, { wch: 12 }];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Menu & Prices');
+    XLSX.writeFile(workbook, `hotel-aries-menu-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    onNotify('Menu Excel file exported successfully.');
+  };
+
+  const handleImportMenuExcel = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const workbook = XLSX.read(reader.result, { type: 'array' });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        if (!sheet) throw new Error('Excel sheet is empty.');
+        const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+        if (!rows.length) throw new Error('Excel file has no menu rows.');
+        let added = 0;
+        let updated = 0;
+        let skipped = 0;
+        for (const row of rows) {
+          const values = Object.fromEntries(Object.entries(row).map(([key, value]) => [key.trim().toLowerCase(), value]));
+          const category = String(values.category ?? values.categories ?? '').trim();
+          const name = String(values['item name'] ?? values.item ?? values.name ?? values['menu item'] ?? '').trim();
+          const rawPrice = values.price ?? values.rate ?? values['selling price'];
+          const price = Number(String(rawPrice).replace(/[₹,\\s]/g, ''));
+          if (!category || !name || rawPrice === '' || !Number.isFinite(price) || price < 0) { skipped++; continue; }
+          const existing = state.menu.find((item) => item.category.toLowerCase() === category.toLowerCase() && item.name.toLowerCase() === name.toLowerCase());
+          if (existing) {
+            if (existing.name !== name || existing.price !== Math.round(price)) onUpdateMenuItem(existing.id, name, Math.round(price));
+            updated++;
+          } else {
+            const result = onAddMenuItem(category, name, Math.round(price));
+            if (result.ok) added++; else skipped++;
+          }
+        }
+        onNotify(`Excel import complete: ${added} added, ${updated} updated, ${skipped} skipped.`);
+      } catch (error) {
+        onNotify(error instanceof Error ? `Excel import failed: ${error.message}` : 'Excel import failed. Check the file format.');
+      }
+    };
+    reader.onerror = () => onNotify('Could not read the selected Excel file.');
+    reader.readAsArrayBuffer(file);
+    event.target.value = '';
   };
 
   const handleDownloadBackup = () => {
@@ -262,7 +314,14 @@ export const MenuAndDataView: React.FC<MenuAndDataViewProps> = ({
                 </select>
               </div>
 
-              <div className="md:col-span-4 flex items-center gap-2 justify-end">
+              <div className="md:col-span-4 flex items-center gap-2 justify-end flex-wrap">
+                <input ref={excelInputRef} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" onChange={handleImportMenuExcel} className="hidden" />
+                <button type="button" onClick={() => excelInputRef.current?.click()} className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#dfe5e0] bg-white text-xs font-semibold text-[#173b32] hover:bg-[#edf3ef] inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                  <Upload className="w-3.5 h-3.5" />Menu Import Excel
+                </button>
+                <button type="button" onClick={handleExportMenuExcel} className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#dfe5e0] bg-white text-xs font-semibold text-[#173b32] hover:bg-[#edf3ef] inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                  <Download className="w-3.5 h-3.5" />Menu Export Excel
+                </button>
                 <button
                   type="button"
                   onClick={() => {
