@@ -34,12 +34,7 @@ export const ReceiptPrintView: React.FC<ReceiptPrintViewProps> = ({ bill }) => {
           <span>Date:</span>
           <span className="font-mono">{formatDateTime(bill.createdAt)}</span>
         </div>
-        {bill.status && (
-          <div className="flex justify-between">
-            <span>Status:</span>
-            <span className="font-semibold uppercase">{bill.status}</span>
-          </div>
-        )}
+
       </div>
 
       <table className="w-full text-xs border-collapse mb-3">
@@ -68,8 +63,14 @@ export const ReceiptPrintView: React.FC<ReceiptPrintViewProps> = ({ bill }) => {
         <span className="font-mono">₹{formatRupees(bill.total)}</span>
       </div>
 
-      <p className="text-center text-xs mt-4 pt-2 border-t border-dashed border-black">
-        Thank you for dining with {bill.hotelName || "Hotel Aries Pushkar"}!
+      <div className="border-t border-dotted border-black mt-2" />
+      <p className="text-center text-xs font-bold uppercase py-2">
+        {bill.status === 'paid' ? 'PAID' : 'UNPAID'}
+      </p>
+      <div className="border-t border-dotted border-black" />
+
+      <p className="text-center text-xs mt-3 pt-2">
+        Have a great stay!
       </p>
     </div>
   );
