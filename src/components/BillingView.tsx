@@ -18,7 +18,7 @@ import {
 import { Translations } from '../data/translations';
 import { CartLine, HotelAccount, MenuItem, Room } from '../types/billing';
 import {
-  buildWhatsAppUrl,
+  openWhatsAppBusiness,
   formatWhatsAppBillText,
   formatRupees,
   PrintableBillData,
@@ -130,11 +130,6 @@ export const BillingView: React.FC<BillingViewProps> = ({
       total: totalAmount,
     }),
     [billNumber, activeRoom.name, activeRoom.guestName, activeRoom.guestPhone, cart, totalAmount, hotelName]
-  );
-
-  const whatsAppUrl = useMemo(
-    () => (cart.length > 0 ? buildWhatsAppUrl(liveBillData) : '#'),
-    [cart.length, liveBillData]
   );
 
   const handleAddRoomRent = () => {
@@ -357,9 +352,12 @@ export const BillingView: React.FC<BillingViewProps> = ({
           {cart.length > 0 ? (
             <button
               type="button"
-              onClick={() => {
-                const whatsappUrl = buildWhatsAppUrl(liveBillData);
-                window.location.href = whatsappUrl;
+              onClick={async () => {
+                try {
+                  await openWhatsAppBusiness(liveBillData);
+                } catch (error) {
+                  onNotify(error instanceof Error ? error.message : 'WhatsApp Business chat open nahi ho payi. Guest mobile number check karein.');
+                }
               }}
               className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#1f6e43] text-white text-sm font-semibold hover:bg-[#185936] active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
