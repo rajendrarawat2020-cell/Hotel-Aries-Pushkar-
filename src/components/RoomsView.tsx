@@ -40,8 +40,13 @@ export const RoomsView: React.FC<RoomsViewProps> = ({
   const [renameError, setRenameError] = useState('');
   const [folder, setFolder] = useState<'active' | 'completed'>('active');
 
-  const activeRooms = rooms.filter((room) => !room.isCompleted);
-  const completedRooms = rooms.filter((room) => room.isCompleted);
+  // Active Rooms shows only rooms that currently have at least one unpaid saved bill.
+  const activeRooms = rooms.filter((room) => !room.isCompleted && bills.some((bill) => bill.roomId === room.id && bill.status === 'unpaid'));
+  const completedRooms = rooms.filter((room) => room.isCompleted || (
+    bills.some((bill) => bill.roomId === room.id) &&
+    bills.filter((bill) => bill.roomId === room.id).every((bill) => bill.status === 'paid') &&
+    (drafts[room.id]?.length ?? 0) === 0
+  ));
   const visibleRooms = folder === 'active' ? activeRooms : completedRooms;
   const openTabsCount = activeRooms.filter((r) => (drafts[r.id]?.length ?? 0) > 0).length;
   const totalUnpaidAmount = bills
