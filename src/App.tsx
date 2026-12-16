@@ -584,6 +584,15 @@ export default function App() {
     [state.menu, notify]
   );
 
+  const handleDeleteAllMenu = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      menu: [],
+      categoriesOrder: [],
+    }));
+    notify('Entire menu deleted. Rooms and saved bills are unchanged.');
+  }, [notify]);
+
   const handleResetAllMenuToOriginal = useCallback(() => {
     const defaults = buildDefaultMenuItems();
     setState((prev) => {
@@ -779,6 +788,7 @@ export default function App() {
             onDeleteCustomMenuItem={handleDeleteCustomMenuItem}
             onAddMenuItem={handleAddMenuItem}
             onResetAllMenuToOriginal={handleResetAllMenuToOriginal}
+          onDeleteAllMenu={handleDeleteAllMenu}
             onRestoreReplace={handleRestoreReplace}
             onRestoreMerge={handleRestoreMerge}
             onChangeLanguage={handleChangeLanguage}
