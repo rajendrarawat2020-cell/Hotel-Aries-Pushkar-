@@ -39,14 +39,10 @@ export const PdfPreview: React.FC<PdfPreviewProps> = ({ bill, format, onBack, on
               Total Amount- ₹{formatRupees(bill.total)}
             </div>
             <div className={dottedRule} />
-            {bill.status && (
-              <>
-                <div className={`py-2 text-center font-bold ${thermal ? 'text-xs' : 'text-sm'}`}>
-                  {bill.status === 'paid' ? 'Paid' : 'Unpaid'}
-                </div>
-                <div className={dottedRule} />
-              </>
-            )}
+            <div className={`py-2 text-center font-bold uppercase ${thermal ? 'text-xs' : 'text-sm'}`}>
+              {bill.status === 'paid' ? 'PAID' : 'UNPAID'}
+            </div>
+            <div className={dottedRule} />
             <p className={`text-center mt-2 ${thermal ? 'text-xs' : 'text-sm'}`}>Have a great stay!</p>
           </div>
         </div>
