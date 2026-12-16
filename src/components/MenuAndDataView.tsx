@@ -65,6 +65,7 @@ export const MenuAndDataView: React.FC<MenuAndDataViewProps> = ({
   const [newItemPrice, setNewItemPrice] = useState('');
   const [addItemError, setAddItemError] = useState('');
   const [confirmResetAllOpen, setConfirmResetAllOpen] = useState(false);
+  const [deletingMenuItem, setDeletingMenuItem] = useState<MenuItem | null>(null);
 
   // Backup / Restore state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -423,16 +424,15 @@ export const MenuAndDataView: React.FC<MenuAndDataViewProps> = ({
                               </button>
                             )}
 
-                            {!item.isOriginal && (
-                              <button
-                                type="button"
-                                onClick={() => onDeleteCustomMenuItem(item.id)}
-                                aria-label={`Delete custom item ${item.name}`}
-                                className="min-h-[42px] min-w-[42px] rounded-xl border border-[#f2cbc5] bg-[#fff5f4] text-[#a32d20] hover:bg-[#ffe8e5] flex items-center justify-center shrink-0"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => setDeletingMenuItem(item)}
+                              aria-label={`Delete menu item ${item.name}`}
+                              title="Delete this menu item"
+                              className="min-h-[42px] min-w-[42px] rounded-xl border border-[#f2cbc5] bg-[#fff5f4] text-[#a32d20] hover:bg-[#ffe8e5] flex items-center justify-center shrink-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
                         </div>
                       );
@@ -652,6 +652,19 @@ export const MenuAndDataView: React.FC<MenuAndDataViewProps> = ({
         </section>
       )}
       <ConfirmDialog open={Boolean(deletingRoom)} title={`Delete Room ${deletingRoom?.name || ''}?`} description={`Delete Room ${deletingRoom?.name || ''} and its unsaved running order? Saved bills for this room will remain in History. This cannot be undone.`} confirmLabel="Delete Room" cancelLabel={t.cancel} destructive onConfirm={() => { if (deletingRoom) onDeleteRoom(deletingRoom.id); setDeletingRoom(null); }} onCancel={() => setDeletingRoom(null)} />
+      <ConfirmDialog
+        open={Boolean(deletingMenuItem)}
+        title={`Delete ${deletingMenuItem?.name || 'menu item'}?`}
+        description={`Remove ${deletingMenuItem?.name || 'this item'} from the current menu? This will not change bills already saved in History.`}
+        confirmLabel="Delete Item"
+        cancelLabel={t.cancel}
+        destructive
+        onConfirm={() => {
+          if (deletingMenuItem) onDeleteCustomMenuItem(deletingMenuItem.id);
+          setDeletingMenuItem(null);
+        }}
+        onCancel={() => setDeletingMenuItem(null)}
+      />
 
       {/* Add Menu Item Modal */}
       {showAddItemModal && (
