@@ -71,13 +71,8 @@ export function buildWhatsAppUrl(bill: PrintableBillData): string {
   const phone = sanitizeWhatsAppPhone(bill.guestPhone);
   const params = phone ? `phone=${phone}&text=${text}` : `text=${text}`;
 
-  // On Android, explicitly target WhatsApp Business. Never silently fall back
-  // to personal WhatsApp if Business is not installed.
-  if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)) {
-    const fallback = encodeURIComponent('https://play.google.com/store/apps/details?id=com.whatsapp.w4b');
-    return `intent://send?${params}#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=${fallback};end`;
-  }
-
+  // Use WhatsApp's verified HTTPS link so it can open correctly from
+  // both the installed Android app (Capacitor) and the Windows/mobile PWA.
   return phone
     ? `https://wa.me/${phone}?text=${text}`
     : `https://wa.me/?text=${text}`;
