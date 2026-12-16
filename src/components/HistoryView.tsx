@@ -437,25 +437,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={async () => {
-                      try {
-                        const text = formatWhatsAppBillText(printable);
-                        if (Capacitor.isNativePlatform()) {
-                          await Share.share({ title: 'Food Bill - ' + bill.billNumber, text, dialogTitle: 'Share bill via WhatsApp Business' });
-                        } else if (typeof navigator.share === 'function') {
-                          await navigator.share({ title: 'Food Bill - ' + bill.billNumber, text });
-                        } else {
-                          const phone = bill.guestPhone ? bill.guestPhone.replace(/\\D/g, '') : '';
-                          const normalizedPhone = phone.length === 10 ? '91' + phone : phone;
-                          const url = normalizedPhone
-                            ? 'https://wa.me/' + normalizedPhone + '?text=' + encodeURIComponent(text)
-                            : 'https://wa.me/?text=' + encodeURIComponent(text);
-                          window.open(url, '_blank', 'noopener,noreferrer');
-                        }
-                      } catch (error) {
-                        console.error('WhatsApp sharing failed', error);
-                        onNotify('Sharing could not be opened. Please try again.');
-                      }
+                    onClick={() => {
+                      if (!bill.guestPhone?.trim()) { onNotify('Guest mobile number enter karein.'); return; }
+                      window.location.href = buildWhatsAppUrl(printable);
                     }}
                     className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1f6e43] text-white text-xs font-semibold hover:bg-[#185936] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
