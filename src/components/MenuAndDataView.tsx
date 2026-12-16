@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { Translations } from '../data/translations';
-import { HotelAriesState, Language, MenuItem } from '../types/billing';
+import { HotelAriesState, Language, MenuItem, Room } from '../types/billing';
 import { copyTextToClipboard, downloadJsonFile, formatDateTime, formatRupees } from '../utils/billFormat';
 import {
   createBackupPayload,
@@ -24,6 +24,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 interface MenuAndDataViewProps {
   state: HotelAriesState;
   t: Translations;
+  onDeleteRoom: (roomId: string) => void;
   onUpdateMenuItem: (itemId: string, name: string, price: number) => void;
   onResetSingleMenuItem: (itemId: string) => void;
   onDeleteCustomMenuItem: (itemId: string) => void;
@@ -38,6 +39,7 @@ interface MenuAndDataViewProps {
 export const MenuAndDataView: React.FC<MenuAndDataViewProps> = ({
   state,
   t,
+  onDeleteRoom,
   onUpdateMenuItem,
   onResetSingleMenuItem,
   onDeleteCustomMenuItem,
@@ -48,7 +50,9 @@ export const MenuAndDataView: React.FC<MenuAndDataViewProps> = ({
   onChangeLanguage,
   onNotify,
 }) => {
-  const [subTab, setSubTab] = useState<'menu' | 'backup'>('menu');
+  const [subTab, setSubTab] = useState<'menu' | 'backup' | 'deleteRoom'>('menu');
+  const [selectedDeleteRoomId, setSelectedDeleteRoomId] = useState(state.rooms[0]?.id || '');
+  const [deletingRoom, setDeletingRoom] = useState<Room | null>(null);
 
   // Menu editor state
   const [searchQuery, setSearchQuery] = useState('');
@@ -203,7 +207,7 @@ export const MenuAndDataView: React.FC<MenuAndDataViewProps> = ({
                 : 'text-[#5b6962] hover:text-[#14221d]'
             }`}
           >
-            {t.menuEditorTab}
+            Edit Menu &amp; Prices
           </button>
           <button
             type="button"
@@ -216,7 +220,10 @@ export const MenuAndDataView: React.FC<MenuAndDataViewProps> = ({
                 : 'text-[#5b6962] hover:text-[#14221d]'
             }`}
           >
-            {t.backupRestoreTab}
+            Backup &amp; App
+          </button>
+          <button type="button" role="tab" aria-selected={subTab === 'deleteRoom'} onClick={() => setSubTab('deleteRoom')} className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${subTab === 'deleteRoom' ? 'bg-white text-[#173b32] shadow-xs' : 'text-[#5b6962] hover:text-[#14221d]'}`}>
+            Delete Room
           </button>
         </div>
       </div>
@@ -574,6 +581,18 @@ export const MenuAndDataView: React.FC<MenuAndDataViewProps> = ({
           </section>
         </div>
       )}
+
+      {subTab === 'deleteRoom' && (
+        <section className="max-w-2xl rounded-2xl bg-white border border-[#dfe5e0] p-5 sm:p-6 space-y-4">
+          <div><h2 className="text-lg font-bold text-[#a32d20]">Delete Room</h2><p className="mt-1 text-sm text-[#5b6962]">Room aur uska unsaved running order delete hoga. Saved bills History mein safe rahenge.</p></div>
+          {state.rooms.length === 0 ? <p className="text-sm text-[#5b6962]">No rooms available to delete.</p> : <>
+            <label htmlFor="delete-room-select" className="block text-xs font-semibold text-[#5b6962]">Select Room</label>
+            <select id="delete-room-select" value={state.rooms.some((room) => room.id === selectedDeleteRoomId) ? selectedDeleteRoomId : state.rooms[0].id} onChange={(e) => setSelectedDeleteRoomId(e.target.value)} className="w-full min-h-[46px] px-3 rounded-xl border border-[#dfe5e0] bg-white text-sm">{state.rooms.map((room) => <option key={room.id} value={room.id}>Room {room.name}{room.guestName ? ' · ' + room.guestName : ''}</option>)}</select>
+            <button type="button" onClick={() => setDeletingRoom(state.rooms.find((room) => room.id === selectedDeleteRoomId) || state.rooms[0])} className="min-h-[44px] px-5 rounded-xl bg-[#fff5f4] border border-[#f2cbc5] text-[#a32d20] text-sm font-semibold inline-flex items-center gap-2"><Trash2 className="w-4 h-4" />Delete Selected Room</button>
+          </>}
+        </section>
+      )}
+      <ConfirmDialog open={Boolean(deletingRoom)} title={`Delete Room ${deletingRoom?.name || ''}?`} description={`Delete Room ${deletingRoom?.name || ''} and its unsaved running order? Saved bills for this room will remain in History. This cannot be undone.`} confirmLabel="Delete Room" cancelLabel={t.cancel} destructive onConfirm={() => { if (deletingRoom) onDeleteRoom(deletingRoom.id); setDeletingRoom(null); }} onCancel={() => setDeletingRoom(null)} />
 
       {/* Add Menu Item Modal */}
       {showAddItemModal && (
