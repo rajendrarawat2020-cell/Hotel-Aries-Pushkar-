@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { BillStatus, CartLine } from '../types/billing';
 
 export function formatRupees(amount: number): string {
@@ -67,21 +67,27 @@ export function sanitizeWhatsAppPhone(phone?: string): string {
   return '';
 }
 
+interface WhatsAppBusinessPlugin {
+  openChat(options: { phone: string; text: string }): Promise<{ opened: boolean }>;
+}
+
+const WhatsAppBusiness = registerPlugin<WhatsAppBusinessPlugin>('WhatsAppBusiness');
+
 export function buildWhatsAppUrl(bill: PrintableBillData): string {
-  const text = encodeURIComponent(formatWhatsAppBillText(bill));
   const phone = sanitizeWhatsAppPhone(bill.guestPhone);
-  const params = phone ? `phone=${phone}&text=${text}` : `text=${text}`;
+  const text = encodeURIComponent(formatWhatsAppBillText(bill));
+  return phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`;
+}
 
-  // In the Android APK, explicitly target WhatsApp Business.
-  // Keep the standard HTTPS share link for browser/PWA users.
+export async function openWhatsAppBusiness(bill: PrintableBillData): Promise<void> {
+  const phone = sanitizeWhatsAppPhone(bill.guestPhone);
+  if (!phone) throw new Error('Guest ka valid mobile number pehle enter karein.');
+  const text = formatWhatsAppBillText(bill);
   if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
-    const query = phone ? `phone=${phone}&text=${text}` : `text=${text}`;
-    return `intent://send?${query}#Intent;scheme=whatsapp;package=com.whatsapp.w4b;end`;
+    await WhatsAppBusiness.openChat({ phone, text });
+    return;
   }
-
-  return phone
-    ? `https://wa.me/${phone}?text=${text}`
-    : `https://wa.me/?text=${text}`;
+  window.location.assign(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`);
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {
