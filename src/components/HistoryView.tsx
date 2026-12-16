@@ -18,7 +18,7 @@ import {
 import { Translations } from '../data/translations';
 import { CartLine, Room, SavedBill } from '../types/billing';
 import {
-  buildWhatsAppUrl,
+  openWhatsAppBusiness,
   copyTextToClipboard,
   formatDateTime,
   formatRupees,
@@ -323,7 +323,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             const resolvedRoomName = roomNameMap.get(bill.roomId) || bill.roomNameSnapshot;
             const isExpanded = expandedBillId === bill.id;
             const printable = toPrintable(bill);
-            const waUrl = buildWhatsAppUrl(printable);
             const itemTotalCount = bill.items.reduce((s, l) => s + l.qty, 0);
 
             return (
@@ -446,9 +445,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      if (!bill.guestPhone?.trim()) { onNotify('Guest mobile number enter karein.'); return; }
-                      window.location.href = buildWhatsAppUrl(printable);
+                    onClick={async () => {
+                      try {
+                        await openWhatsAppBusiness(printable);
+                      } catch (error) {
+                        onNotify(error instanceof Error ? error.message : 'WhatsApp Business chat open nahi ho payi. Guest mobile number check karein.');
+                      }
                     }}
                     className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1f6e43] text-white text-xs font-semibold hover:bg-[#185936] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
