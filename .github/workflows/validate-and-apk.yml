@@ -46,7 +46,7 @@ jobs:
           app_id = config["appId"]
           source_dir = Path("android/app/src/main/java") / Path(*app_id.split("."))
           source_dir.mkdir(parents=True, exist_ok=True)
-          (source_dir / "WhatsAppBusinessPlugin.java").write_text("""package ${app_id};
+          (source_dir / "WhatsAppBusinessPlugin.java").write_text("""package $APP_ID;
 
           import android.content.Intent;
           import android.net.Uri;
@@ -79,8 +79,8 @@ jobs:
                   }
               }
           }
-          """)
-          (source_dir / "MainActivity.java").write_text("""package ${app_id};
+          """.replace("$APP_ID", app_id))
+          (source_dir / "MainActivity.java").write_text("""package $APP_ID;
 
           import android.os.Bundle;
           import com.getcapacitor.BridgeActivity;
@@ -92,7 +92,7 @@ jobs:
                   super.onCreate(savedInstanceState);
               }
           }
-          """)
+          """.replace("$APP_ID", app_id))
           PY
       - name: Prepare Food Bill launcher icon assets
         run: |
