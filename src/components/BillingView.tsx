@@ -164,7 +164,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
       const margin = isThermal ? 5 : 14;
       const lineHeight = isThermal ? 5 : 7;
       const itemNameWidth = isThermal ? 42 : 115;
-      const estimatedHeight = isThermal ? Math.max(135, 95 + cart.length * 13) : 297;
+      const estimatedHeight = isThermal ? Math.max(165, 125 + cart.length * 13) : 297;
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: isThermal ? [80, estimatedHeight] : 'a4' });
       let y = isThermal ? 9 : 18;
       const right = width - margin;
@@ -207,13 +207,23 @@ export const BillingView: React.FC<BillingViewProps> = ({
       y += 2;
       doc.line(margin, y, right, y);
       y += lineHeight + 2;
+      doc.setLineDashPattern([1, 1], 0);
+      doc.line(margin, y, right, y);
+      y += lineHeight + 2;
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(isThermal ? 11 : 15);
-      doc.text('TOTAL: Rs ' + formatRupees(totalAmount), right, y, { align: 'right' });
+      doc.setFontSize(isThermal ? 10 : 14);
+      doc.text('Total Amount- Rs ' + formatRupees(totalAmount), width / 2, y, { align: 'center' });
       y += lineHeight + 2;
       doc.setLineDashPattern([1, 1], 0);
       doc.line(margin, y, right, y);
-      y += lineHeight + 3;
+      y += lineHeight + 2;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(isThermal ? 9 : 11);
+      doc.text('UNPAID', width / 2, y, { align: 'center' });
+      y += lineHeight + 2;
+      doc.setLineDashPattern([1, 1], 0);
+      doc.line(margin, y, right, y);
+      y += lineHeight + 2;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(isThermal ? 9 : 11);
       doc.text('Have a great stay!', width / 2, y, { align: 'center' });
@@ -348,8 +358,9 @@ export const BillingView: React.FC<BillingViewProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (!liveBillData.guestPhone?.trim()) { onNotify('Guest mobile number enter karein.'); return; }
-                window.location.href = buildWhatsAppUrl(liveBillData);
+                const whatsappUrl = buildWhatsAppUrl(liveBillData);
+                const opened = window.open(whatsappUrl, '_blank');
+                if (!opened) window.location.assign(whatsappUrl);
               }}
               className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#1f6e43] text-white text-sm font-semibold hover:bg-[#185936] active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
