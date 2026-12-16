@@ -347,25 +347,9 @@ export const BillingView: React.FC<BillingViewProps> = ({
           {cart.length > 0 ? (
             <button
               type="button"
-              onClick={async () => {
-                try {
-                  const text = formatWhatsAppBillText(liveBillData);
-                  if (Capacitor.isNativePlatform()) {
-                    await Share.share({ title: 'Food Bill', text, dialogTitle: 'Share bill via WhatsApp Business' });
-                  } else if (typeof navigator.share === 'function') {
-                    await navigator.share({ title: 'Food Bill', text });
-                  } else {
-                    const phone = liveBillData.guestPhone ? liveBillData.guestPhone.replace(/\\D/g, '') : '';
-                    const normalizedPhone = phone.length === 10 ? '91' + phone : phone;
-                    const url = normalizedPhone
-                      ? 'https://wa.me/' + normalizedPhone + '?text=' + encodeURIComponent(text)
-                      : 'https://wa.me/?text=' + encodeURIComponent(text);
-                    window.open(url, '_blank', 'noopener,noreferrer');
-                  }
-                } catch (error) {
-                  console.error('WhatsApp sharing failed', error);
-                  onNotify('Sharing could not be opened. Please try again.');
-                }
+              onClick={() => {
+                if (!liveBillData.guestPhone?.trim()) { onNotify('Guest mobile number enter karein.'); return; }
+                window.location.href = buildWhatsAppUrl(liveBillData);
               }}
               className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#1f6e43] text-white text-sm font-semibold hover:bg-[#185936] active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
