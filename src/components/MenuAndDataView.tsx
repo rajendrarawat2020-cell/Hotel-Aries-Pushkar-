@@ -1,5 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import {
   Copy,
   Download,
@@ -134,14 +137,41 @@ export const MenuAndDataView: React.FC<MenuAndDataViewProps> = ({
     setShowAddItemModal(false);
   };
 
-  const handleExportMenuExcel = () => {
+  const handleExportMenuExcel = async () => {
     const rows = state.menu.map((item) => ({ Category: item.category, 'Item Name': item.name, Price: item.price }));
     const worksheet = XLSX.utils.json_to_sheet(rows);
     worksheet['!cols'] = [{ wch: 24 }, { wch: 32 }, { wch: 12 }];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Menu & Prices');
-    XLSX.writeFile(workbook, `hotel-aries-menu-${new Date().toISOString().slice(0, 10)}.xlsx`);
-    onNotify('Menu Excel file exported successfully.');
+    const fileName = `hotel-aries-menu-${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+    try {
+      if (Capacitor.isNativePlatform()) {
+        // Android WebView cannot reliably download XLSX files through the browser download API.
+        // Write the workbook to the app cache, then open the native Android share/save sheet.
+        const base64 = XLSX.write(workbook, { bookType: 'xlsx', type: 'base64' });
+        const savedFile = await Filesystem.writeFile({
+          path: fileName,
+          data: base64,
+          directory: Directory.Cache,
+          recursive: true,
+        });
+        await Share.share({
+          title: 'Hotel Aries Menu Excel',
+          text: 'Hotel Aries menu and prices Excel file',
+          files: [savedFile.uri],
+          dialogTitle: 'Save or share Excel file',
+        });
+        onNotify('Excel file is ready. Choose Files or Drive to save it.');
+        return;
+      }
+
+      // Keep the existing browser download behavior for the PWA.
+      XLSX.writeFile(workbook, fileName);
+      onNotify('Menu Excel file exported successfully.');
+    } catch (error) {
+      onNotify(error instanceof Error ? `Excel export failed: ${error.message}` : 'Excel export failed. Please try again.');
+    }
   };
 
   const handleImportMenuExcel = (event: React.ChangeEvent<HTMLInputElement>) => {
