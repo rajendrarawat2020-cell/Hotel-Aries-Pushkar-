@@ -5,6 +5,7 @@ on:
       - update-hotel-switch-bill-edit
       - food-bill-room-rent-pdf-icon
       - food-bill-back-button-hotel-management
+      - back-navigation-dec17-base
       - food-bill-native-pdf-share-icon-fix
       - food-bill-history-pdf-share-formats
       - main
