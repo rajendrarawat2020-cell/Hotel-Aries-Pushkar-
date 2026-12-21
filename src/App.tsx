@@ -46,35 +46,52 @@ export default function App() {
   const [printTarget, setPrintTarget] = useState<PrintableBillData | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const dashboardHistoryPushed = useRef(false);
+  // Keep every in-app screen in browser history so Android Back returns
+  // through the screens in the exact order the user visited them.
+  const navigationStack = useRef<AppTab[]>(['rooms']);
+  const activeTabRef = useRef<AppTab>('rooms');
+
   const navigateToTab = useCallback((tab: AppTab) => {
+    const currentTab = activeTabRef.current;
+    if (tab === currentTab) return;
+
     if (tab === 'rooms') {
-      if (dashboardHistoryPushed.current) {
-        window.history.back();
+      // Dashboard is the root screen. If the user explicitly selects the
+      // brand/dashboard action, unwind the in-app history to that root.
+      const stepsBack = navigationStack.current.length - 1;
+      if (stepsBack > 0) {
+        window.history.go(-stepsBack);
       } else {
+        navigationStack.current = ['rooms'];
+        activeTabRef.current = 'rooms';
         setActiveTab('rooms');
       }
       return;
     }
-    if (!dashboardHistoryPushed.current) {
-      window.history.pushState({ foodBillTab: true }, '', '#food-bill');
-      dashboardHistoryPushed.current = true;
-    }
+
+    navigationStack.current = [...navigationStack.current, tab];
+    activeTabRef.current = tab;
+    window.history.pushState({ foodBillTab: tab }, '', '#food-bill-' + tab);
     setActiveTab(tab);
   }, []);
 
   useEffect(() => {
     const handleAndroidBack = () => {
-      if (dashboardHistoryPushed.current) {
-        dashboardHistoryPushed.current = false;
-        setActiveTab('rooms');
-      } else if (activeTab !== 'rooms') {
-        setActiveTab('rooms');
+      // A history entry exists for every screen after Dashboard. Pop exactly
+      // one screen per Back press; never jump directly to Dashboard.
+      if (navigationStack.current.length > 1) {
+        navigationStack.current = navigationStack.current.slice(0, -1);
+        const previousTab = navigationStack.current[navigationStack.current.length - 1] || 'rooms';
+        activeTabRef.current = previousTab;
+        setActiveTab(previousTab);
       }
+      // At Dashboard there is no in-app history entry left. Leave Back
+      // unhandled so Android can close the app normally.
     };
+
     window.addEventListener('popstate', handleAndroidBack);
     return () => window.removeEventListener('popstate', handleAndroidBack);
-  }, [activeTab]);
+  }, []);
 
 
   const isOnline = useOnlineStatus();
