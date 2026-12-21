@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
 import {
   BedDouble,
   ReceiptText,
@@ -64,7 +65,27 @@ export default function App() {
 
   useEffect(() => {
     window.history.replaceState({ foodBillTab: 'rooms' }, '', window.location.pathname + window.location.search);
-    const handleAndroidBack = (event: PopStateEvent) => {
+
+    // Android hardware Back is delivered by Capacitor's native App plugin,
+    // not reliably as a browser popstate event inside the WebView.
+    let removeNativeBackListener: (() => void) | undefined;
+    let disposed = false;
+    CapacitorApp.addListener('backButton', () => {
+      const stack = navigationStack.current;
+      if (stack.length > 1) {
+        stack.pop();
+        setActiveTab(stack[stack.length - 1] || 'rooms');
+        // Keep browser history aligned for PWA/browser Back as well.
+        window.history.replaceState({ foodBillTab: stack[stack.length - 1] || 'rooms' }, '', window.location.pathname + window.location.search);
+      } else {
+        CapacitorApp.exitApp();
+      }
+    }).then((listener) => {
+      if (disposed) listener.remove();
+      else removeNativeBackListener = () => { void listener.remove(); };
+    });
+
+    const handleBrowserBack = () => {
       const stack = navigationStack.current;
       if (stack.length > 1) {
         stack.pop();
@@ -73,8 +94,12 @@ export default function App() {
         setActiveTab('rooms');
       }
     };
-    window.addEventListener('popstate', handleAndroidBack);
-    return () => window.removeEventListener('popstate', handleAndroidBack);
+    window.addEventListener('popstate', handleBrowserBack);
+    return () => {
+      disposed = true;
+      removeNativeBackListener?.();
+      window.removeEventListener('popstate', handleBrowserBack);
+    };
   }, []);
 
 
