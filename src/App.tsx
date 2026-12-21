@@ -47,35 +47,35 @@ export default function App() {
   const [printTarget, setPrintTarget] = useState<PrintableBillData | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const dashboardHistoryPushed = useRef(false);
+  const navigationStack = useRef<AppTab[]>(['rooms']);
   const navigateToTab = useCallback((tab: AppTab) => {
+    const current = navigationStack.current[navigationStack.current.length - 1] || 'rooms';
+    if (tab === current) return;
     if (tab === 'rooms') {
-      if (dashboardHistoryPushed.current) {
-        window.history.back();
-      } else {
-        setActiveTab('rooms');
-      }
+      navigationStack.current = ['rooms'];
+      setActiveTab('rooms');
+      window.history.replaceState({ foodBillTab: 'rooms' }, '', window.location.pathname + window.location.search);
       return;
     }
-    if (!dashboardHistoryPushed.current) {
-      window.history.pushState({ foodBillTab: true }, '', '#food-bill');
-      dashboardHistoryPushed.current = true;
-    }
+    navigationStack.current = [...navigationStack.current, tab];
+    window.history.pushState({ foodBillTab: tab }, '', '#food-bill-' + tab);
     setActiveTab(tab);
   }, []);
 
   useEffect(() => {
-    const handleAndroidBack = () => {
-      if (dashboardHistoryPushed.current) {
-        dashboardHistoryPushed.current = false;
-        setActiveTab('rooms');
-      } else if (activeTab !== 'rooms') {
+    window.history.replaceState({ foodBillTab: 'rooms' }, '', window.location.pathname + window.location.search);
+    const handleAndroidBack = (event: PopStateEvent) => {
+      const stack = navigationStack.current;
+      if (stack.length > 1) {
+        stack.pop();
+        setActiveTab(stack[stack.length - 1] || 'rooms');
+      } else {
         setActiveTab('rooms');
       }
     };
     window.addEventListener('popstate', handleAndroidBack);
     return () => window.removeEventListener('popstate', handleAndroidBack);
-  }, [activeTab]);
+  }, []);
 
 
   const isOnline = useOnlineStatus();
