@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
 import {
   BedDouble,
   ReceiptText,
@@ -47,35 +48,59 @@ export default function App() {
   const [printTarget, setPrintTarget] = useState<PrintableBillData | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const dashboardHistoryPushed = useRef(false);
+  const navigationStack = useRef<AppTab[]>(['rooms']);
   const navigateToTab = useCallback((tab: AppTab) => {
+    const current = navigationStack.current[navigationStack.current.length - 1] || 'rooms';
+    if (tab === current) return;
     if (tab === 'rooms') {
-      if (dashboardHistoryPushed.current) {
-        window.history.back();
-      } else {
-        setActiveTab('rooms');
-      }
+      navigationStack.current = ['rooms'];
+      setActiveTab('rooms');
+      window.history.replaceState({ foodBillTab: 'rooms' }, '', window.location.pathname + window.location.search);
       return;
     }
-    if (!dashboardHistoryPushed.current) {
-      window.history.pushState({ foodBillTab: true }, '', '#food-bill');
-      dashboardHistoryPushed.current = true;
-    }
+    navigationStack.current = [...navigationStack.current, tab];
+    window.history.pushState({ foodBillTab: tab }, '', '#food-bill-' + tab);
     setActiveTab(tab);
   }, []);
 
   useEffect(() => {
-    const handleAndroidBack = () => {
-      if (dashboardHistoryPushed.current) {
-        dashboardHistoryPushed.current = false;
-        setActiveTab('rooms');
-      } else if (activeTab !== 'rooms') {
+    window.history.replaceState({ foodBillTab: 'rooms' }, '', window.location.pathname + window.location.search);
+
+    // Android hardware Back is delivered by Capacitor's native App plugin,
+    // not reliably as a browser popstate event inside the WebView.
+    let removeNativeBackListener: (() => void) | undefined;
+    let disposed = false;
+    CapacitorApp.addListener('backButton', () => {
+      const stack = navigationStack.current;
+      if (stack.length > 1) {
+        stack.pop();
+        setActiveTab(stack[stack.length - 1] || 'rooms');
+        // Keep browser history aligned for PWA/browser Back as well.
+        window.history.replaceState({ foodBillTab: stack[stack.length - 1] || 'rooms' }, '', window.location.pathname + window.location.search);
+      } else {
+        CapacitorApp.exitApp();
+      }
+    }).then((listener) => {
+      if (disposed) listener.remove();
+      else removeNativeBackListener = () => { void listener.remove(); };
+    });
+
+    const handleBrowserBack = () => {
+      const stack = navigationStack.current;
+      if (stack.length > 1) {
+        stack.pop();
+        setActiveTab(stack[stack.length - 1] || 'rooms');
+      } else {
         setActiveTab('rooms');
       }
     };
-    window.addEventListener('popstate', handleAndroidBack);
-    return () => window.removeEventListener('popstate', handleAndroidBack);
-  }, [activeTab]);
+    window.addEventListener('popstate', handleBrowserBack);
+    return () => {
+      disposed = true;
+      removeNativeBackListener?.();
+      window.removeEventListener('popstate', handleBrowserBack);
+    };
+  }, []);
 
 
   const isOnline = useOnlineStatus();
