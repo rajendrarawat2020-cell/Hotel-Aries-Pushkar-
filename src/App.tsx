@@ -655,11 +655,11 @@ export default function App() {
     (preview: ParsedBackupPreview) => {
       setState((prev) => ({
         version: 2,
-        rooms: preview.payload.rooms,
+        rooms: preview.payload.rooms.filter((room) => !(prev.deletedRoomIds || []).includes(room.id) && !(preview.payload.deletedRoomIds || []).includes(room.id)),
         categoriesOrder: preview.payload.categoriesOrder,
         menu: preview.payload.menu,
-        drafts: preview.payload.drafts,
-        bills: preview.payload.bills,
+        drafts: Object.fromEntries(Object.entries(preview.payload.drafts).filter(([roomId]) => !(prev.deletedRoomIds || []).includes(roomId) && !(preview.payload.deletedRoomIds || []).includes(roomId))),
+        bills: preview.payload.bills.filter((bill) => !(prev.deletedBillIds || []).includes(bill.id) && !(preview.payload.deletedBillIds || []).includes(bill.id)),
         nextBillSeq: preview.payload.nextBillSeq,
         language: prev.language,
         deletedRoomIds: Array.from(new Set([...(prev.deletedRoomIds || []), ...(preview.payload.deletedRoomIds || [])])),
