@@ -215,7 +215,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </h1>
         <p className="mt-1 text-sm text-[#5b6962] max-w-2xl">{t.historySubheading}</p>
       </div>
-      </div>
 
       {/* Per-Room Interactive Filter Strip */}
       <div
