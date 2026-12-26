@@ -36,6 +36,12 @@ export interface HotelAccount {
   name: string;
 }
 
+export interface RecentOrder {
+  id: string;
+  createdAt: string;
+  items: CartLine[];
+}
+
 export interface SavedBill {
   id: string;
   billNumber: string;
@@ -48,6 +54,7 @@ export interface SavedBill {
   total: number;
   status: BillStatus;
   hotelName?: string;
+  recentOrders?: RecentOrder[];
 }
 
 export interface HotelAriesState {
@@ -59,6 +66,8 @@ export interface HotelAriesState {
   bills: SavedBill[];
   nextBillSeq: number;
   language: Language;
+  deletedRoomIds?: string[];
+  deletedBillIds?: string[];
 }
 
 export interface BackupPayload {
@@ -71,4 +80,6 @@ export interface BackupPayload {
   drafts: Record<string, CartLine[]>;
   bills: SavedBill[];
   nextBillSeq: number;
+  deletedRoomIds?: string[];
+  deletedBillIds?: string[];
 }
