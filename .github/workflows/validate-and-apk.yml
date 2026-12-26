@@ -8,6 +8,7 @@ on:
       - back-navigation-dec17-base
       - food-bill-native-pdf-share-icon-fix
       - food-bill-history-pdf-share-formats
+      - food-bill-single-room-bill-recent-order
       - main
       - feature/shared-email-password-login
   workflow_dispatch:
