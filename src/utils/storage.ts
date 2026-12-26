@@ -10,6 +10,7 @@ import {
   HotelAriesState,
   MenuItem,
   Room,
+  RecentOrder,
   SavedBill,
   HotelAccount,
 } from '../types/billing';
@@ -398,7 +399,21 @@ export function parseAndValidateBackup(rawText: string): { ok: true; data: Parse
           items,
           total: computedTotal,
           status: b.status === 'paid' ? 'paid' : 'unpaid',
-          recentOrders: Array.isArray(b.recentOrders) ? b.recentOrders as any : undefined,
+          recentOrders: Array.isArray(b.recentOrders)
+            ? (b.recentOrders as Record<string, unknown>[]).map((order, orderIdx): RecentOrder => ({
+                id: String(order.id || `recent-import-${idx}-${orderIdx}`),
+                createdAt: String(order.createdAt || b.createdAt || new Date().toISOString()),
+                items: Array.isArray(order.items)
+                  ? (order.items as Record<string, unknown>[]).map((line, lineIdx) => ({
+                      itemId: String(line.itemId || `recent-line-${lineIdx}`),
+                      category: String(line.category || 'Food'),
+                      name: String(line.name || 'Item'),
+                      price: Math.max(0, Number(line.price) || 0),
+                      qty: Math.max(1, parseInt(String(line.qty || 1), 10) || 1),
+                    }))
+                  : [],
+              }))
+            : undefined,
         };
       });
 
