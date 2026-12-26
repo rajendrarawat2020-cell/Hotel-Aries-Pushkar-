@@ -432,6 +432,7 @@ export function parseAndValidateBackup(rawText: string): { ok: true; data: Parse
           : 1001 + safeBills.length,
       deletedRoomIds: Array.isArray(parsed.deletedRoomIds) ? parsed.deletedRoomIds.filter((id: unknown): id is string => typeof id === 'string') : [],
       deletedBillIds: Array.isArray(parsed.deletedBillIds) ? parsed.deletedBillIds.filter((id: unknown): id is string => typeof id === 'string') : [],
+    };
 
     return {
       ok: true,
