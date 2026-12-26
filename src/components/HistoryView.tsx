@@ -9,7 +9,6 @@ import {
   Clock,
   Copy,
   FolderOpen,
-  GitMerge,
   MessageCircle,
   Printer,
   Share2,
@@ -38,7 +37,6 @@ interface HistoryViewProps {
   onReopenBill: (bill: SavedBill) => void;
   onDeleteBill: (billId: string) => void;
   onUpdateBill: (billId: string, items: CartLine[]) => void;
-  onMergeBills: (billIds: string[]) => void;
   onPrintBill: (bill: PrintableBillData) => void;
   hotelName: string;
   onNotify: (message: string) => void;
@@ -54,7 +52,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onReopenBill,
   onDeleteBill,
   onUpdateBill,
-  onMergeBills,
   onPrintBill,
   hotelName,
   onNotify,
@@ -65,26 +62,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [editingItems, setEditingItems] = useState<CartLine[]>([]);
   const [shareBill, setShareBill] = useState<SavedBill | null>(null);
   const [previewFormat, setPreviewFormat] = useState<'a4' | 'thermal' | null>(null);
-  const [selectedBillIds, setSelectedBillIds] = useState<string[]>([]);
-  const selectedRoomId = selectedBillIds.length ? bills.find((bill) => bill.id === selectedBillIds[0])?.roomId : undefined;
-  const toggleBillSelection = (bill: SavedBill) => {
-    setSelectedBillIds((current) => {
-      if (current.includes(bill.id)) return current.filter((id) => id !== bill.id);
-      if (current.length && selectedRoomId && selectedRoomId !== bill.roomId) {
-        onNotify('Only bills from the same room can be merged.');
-        return current;
-      }
-      return [...current, bill.id];
-    });
-  };
-  const handleMergeSelected = () => {
-    if (selectedBillIds.length < 2) {
-      onNotify('Select at least 2 bills from the same room.');
-      return;
-    }
-    onMergeBills(selectedBillIds);
-    setSelectedBillIds([]);
-  };
+  const [recentOrderBill, setRecentOrderBill] = useState<SavedBill | null>(null);
 
   const roomNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -236,12 +214,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           {t.historyHeading}
         </h1>
         <p className="mt-1 text-sm text-[#5b6962] max-w-2xl">{t.historySubheading}</p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-xs text-[#5b6962]">Select bills from one room to combine them. Original bills stay safe.</span>
-          {selectedBillIds.length > 0 && <span className="text-xs font-semibold text-[#173b32]">{selectedBillIds.length} selected</span>}
-          <button type="button" onClick={handleMergeSelected} disabled={selectedBillIds.length < 2} className="min-h-[42px] px-4 rounded-xl bg-[#173b32] text-white text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-40"><GitMerge className="w-4 h-4" />Merge Selected Bills</button>
-          {selectedBillIds.length > 0 && <button type="button" onClick={() => setSelectedBillIds([])} className="min-h-[42px] px-3 rounded-xl border border-[#dfe5e0] text-xs font-semibold">Clear Selection</button>}
-        </div>
+      </div>
       </div>
 
       {/* Per-Room Interactive Filter Strip */}
@@ -332,7 +305,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">
-                    <input type="checkbox" aria-label={'Select bill ' + bill.billNumber + ' for merge'} checked={selectedBillIds.includes(bill.id)} disabled={Boolean(selectedRoomId && selectedRoomId !== bill.roomId)} onChange={() => toggleBillSelection(bill)} className="mt-1 h-5 w-5 accent-[#173b32] disabled:opacity-30" />
                     <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <h2 className="text-base font-bold text-[#14221d]">
@@ -445,6 +417,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
                   <button
                     type="button"
+                    onClick={() => setRecentOrderBill(bill)}
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#dfe5e0] bg-white text-xs font-semibold text-[#173b32] whitespace-nowrap shrink-0"
+                  >
+                    Recent Order
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={async () => {
                       try {
                         await openWhatsAppBusiness(printable);
@@ -500,6 +480,35 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
       )}
 
+
+      {recentOrderBill && (
+        <div className="fixed inset-0 z-[85] bg-black/45 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Recent orders">
+          <div className="w-full sm:max-w-lg max-h-[80vh] overflow-y-auto rounded-2xl bg-white p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-[#14221d]">Recent Order</h3>
+                <p className="text-xs text-[#5b6962]">Room {roomNameMap.get(recentOrderBill.roomId) || recentOrderBill.roomNameSnapshot} · {recentOrderBill.billNumber}</p>
+              </div>
+              <button type="button" onClick={() => setRecentOrderBill(null)} className="min-h-[40px] min-w-[40px] rounded-full border text-xl" aria-label="Close">×</button>
+            </div>
+            {(recentOrderBill.recentOrders?.length
+              ? [...recentOrderBill.recentOrders].reverse()
+              : [{ id: 'legacy-' + recentOrderBill.id, createdAt: recentOrderBill.createdAt, items: recentOrderBill.items }]
+            ).map((order) => (
+              <section key={order.id} className="rounded-xl border border-[#dfe5e0] p-3 space-y-2">
+                <p className="text-xs font-semibold text-[#5b6962]">{formatDateTime(order.createdAt)}</p>
+                {order.items.map((line, index) => (
+                  <div key={order.id + '-' + line.itemId + '-' + index} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="text-[#14221d]">{line.name} <span className="text-xs text-[#5b6962]">×{line.qty}</span></span>
+                    <span className="font-mono text-[#14221d]">₹{formatRupees(line.price * line.qty)}</span>
+                  </div>
+                ))}
+              </section>
+            ))}
+            <button type="button" onClick={() => setRecentOrderBill(null)} className="w-full min-h-[44px] rounded-xl bg-[#173b32] text-white text-sm font-semibold">Close</button>
+          </div>
+        </div>
+      )}
 
       {shareBill && !previewFormat && (
         <div className="fixed inset-0 z-[80] bg-black/45 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Choose PDF format">

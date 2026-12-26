@@ -73,6 +73,8 @@ export function createDefaultState(): HotelAriesState {
     bills: [],
     nextBillSeq: 1001,
     language: 'en',
+    deletedRoomIds: [],
+    deletedBillIds: [],
   };
 }
 
@@ -253,6 +255,8 @@ export function loadHotelState(storageKey: string = STORAGE_KEY): HotelAriesStat
         bills: Array.isArray(parsed.bills) ? parsed.bills : [],
         nextBillSeq: typeof parsed.nextBillSeq === 'number' && parsed.nextBillSeq >= 1001 ? parsed.nextBillSeq : 1001,
         language: parsed.language === 'hi' ? 'hi' : 'en',
+        deletedRoomIds: Array.isArray(parsed.deletedRoomIds) ? parsed.deletedRoomIds.filter((id): id is string => typeof id === 'string') : [],
+        deletedBillIds: Array.isArray(parsed.deletedBillIds) ? parsed.deletedBillIds.filter((id): id is string => typeof id === 'string') : [],
       };
     }
 
@@ -291,6 +295,8 @@ export function createBackupPayload(state: HotelAriesState): BackupPayload {
     drafts: state.drafts,
     bills: state.bills,
     nextBillSeq: state.nextBillSeq,
+    deletedRoomIds: state.deletedRoomIds || [],
+    deletedBillIds: state.deletedBillIds || [],
   };
 }
 
@@ -382,6 +388,7 @@ export function parseAndValidateBackup(rawText: string): { ok: true; data: Parse
           items,
           total: computedTotal,
           status: b.status === 'paid' ? 'paid' : 'unpaid',
+          recentOrders: Array.isArray(b.recentOrders) ? b.recentOrders as any : undefined,
         };
       });
 
@@ -413,7 +420,8 @@ export function parseAndValidateBackup(rawText: string): { ok: true; data: Parse
         typeof parsed.nextBillSeq === 'number' && parsed.nextBillSeq >= 1001
           ? parsed.nextBillSeq
           : 1001 + safeBills.length,
-    };
+      deletedRoomIds: Array.isArray(parsed.deletedRoomIds) ? parsed.deletedRoomIds.filter((id: unknown): id is string => typeof id === 'string') : [],
+      deletedBillIds: Array.isArray(parsed.deletedBillIds) ? parsed.deletedBillIds.filter((id: unknown): id is string => typeof id === 'string') : [],
 
     return {
       ok: true,
@@ -438,63 +446,43 @@ export function mergeBackupIntoState(
   current: HotelAriesState,
   backup: BackupPayload
 ): HotelAriesState {
-  // Merge rooms by ID or case-insensitive name
+  const deletedRoomIds = Array.from(new Set([...(current.deletedRoomIds || []), ...(backup.deletedRoomIds || [])]));
+  const deletedBillIds = Array.from(new Set([...(current.deletedBillIds || []), ...(backup.deletedBillIds || [])]));
+  const deletedRooms = new Set(deletedRoomIds);
+  const deletedBills = new Set(deletedBillIds);
+
   const roomMap = new Map<string, Room>();
-  for (const r of current.rooms) {
-    roomMap.set(r.id, r);
-  }
-  const existingNames = new Set(current.rooms.map((r) => r.name.toLowerCase()));
-  const mergedRooms = [...current.rooms];
-
-  for (const br of backup.rooms) {
-    const existing = roomMap.get(br.id);
+  for (const room of current.rooms) if (!deletedRooms.has(room.id)) roomMap.set(room.id, room);
+  const existingNames = new Set(Array.from(roomMap.values()).map((room) => room.name.toLowerCase()));
+  for (const room of backup.rooms) {
+    if (deletedRooms.has(room.id)) continue;
+    const existing = roomMap.get(room.id);
     if (existing) {
-      // Preserve a completed status arriving from the other device during initial sync.
-      if (br.isCompleted && !existing.isCompleted) {
-        const updated = { ...existing, isCompleted: true };
-        const index = mergedRooms.findIndex((room) => room.id === br.id);
-        if (index >= 0) mergedRooms[index] = updated;
-        roomMap.set(br.id, updated);
-      }
-    } else if (!existingNames.has(br.name.toLowerCase())) {
-      mergedRooms.push(br);
-      roomMap.set(br.id, br);
-      existingNames.add(br.name.toLowerCase());
+      if (room.isCompleted && !existing.isCompleted) roomMap.set(room.id, { ...existing, isCompleted: true });
+    } else if (!existingNames.has(room.name.toLowerCase())) {
+      roomMap.set(room.id, room);
+      existingNames.add(room.name.toLowerCase());
     }
   }
+  const mergedRooms = Array.from(roomMap.values());
 
-  // Merge bills by unique ID
-  const existingBillIds = new Set(current.bills.map((b) => b.id));
-  const mergedBills = [...current.bills];
-  for (const bb of backup.bills) {
-    if (!existingBillIds.has(bb.id)) {
-      mergedBills.push(bb);
-      existingBillIds.add(bb.id);
-    }
-  }
-  mergedBills.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const billMap = new Map<string, SavedBill>();
+  for (const bill of current.bills) if (!deletedBills.has(bill.id)) billMap.set(bill.id, bill);
+  for (const bill of backup.bills) if (!deletedBills.has(bill.id) && !billMap.has(bill.id)) billMap.set(bill.id, bill);
+  const mergedBills = Array.from(billMap.values()).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-  // Merge menu (add custom items from backup without removing current items)
-  const existingMenuIds = new Set(current.menu.map((m) => m.id));
+  const existingMenuIds = new Set(current.menu.map((item) => item.id));
   const mergedMenu = [...current.menu];
-  for (const bm of backup.menu) {
-    if (!existingMenuIds.has(bm.id)) {
-      mergedMenu.push(bm);
-      existingMenuIds.add(bm.id);
-    }
+  for (const item of backup.menu) {
+    if (!existingMenuIds.has(item.id)) { mergedMenu.push(item); existingMenuIds.add(item.id); }
   }
+  const { menu, categoriesOrder } = ensureOriginalMenuPresent(mergedMenu, [...current.categoriesOrder, ...backup.categoriesOrder]);
 
-  const { menu, categoriesOrder } = ensureOriginalMenuPresent(mergedMenu, [
-    ...current.categoriesOrder,
-    ...backup.categoriesOrder,
-  ]);
-
-  // Keep existing drafts, fill empty rooms from backup
-  const mergedDrafts: Record<string, CartLine[]> = { ...current.drafts };
-  for (const [roomId, lines] of Object.entries(backup.drafts)) {
-    if (!mergedDrafts[roomId] || mergedDrafts[roomId].length === 0) {
-      mergedDrafts[roomId] = lines;
-    }
+  const validRoomIds = new Set(mergedRooms.map((room) => room.id));
+  const mergedDrafts: Record<string, CartLine[]> = {};
+  for (const [roomId, lines] of Object.entries(current.drafts || {})) if (validRoomIds.has(roomId)) mergedDrafts[roomId] = lines;
+  for (const [roomId, lines] of Object.entries(backup.drafts || {})) {
+    if (validRoomIds.has(roomId) && (!mergedDrafts[roomId] || mergedDrafts[roomId].length === 0)) mergedDrafts[roomId] = lines;
   }
 
   return {
@@ -504,6 +492,8 @@ export function mergeBackupIntoState(
     categoriesOrder,
     drafts: mergedDrafts,
     bills: mergedBills,
+    deletedRoomIds,
+    deletedBillIds,
     nextBillSeq: Math.max(current.nextBillSeq, backup.nextBillSeq, 1001 + mergedBills.length),
   };
 }
