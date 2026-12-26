@@ -238,10 +238,18 @@ export function loadHotelState(storageKey: string = STORAGE_KEY): HotelAriesStat
     const raw = localStorage.getItem(storageKey);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<HotelAriesState>;
-      const rooms =
-        Array.isArray(parsed.rooms) && parsed.rooms.length > 0
-          ? parsed.rooms
-          : buildInitialRooms();
+      const deletedRoomIds = Array.isArray(parsed.deletedRoomIds)
+        ? parsed.deletedRoomIds.filter((id): id is string => typeof id === 'string')
+        : [];
+      const deletedBillIds = Array.isArray(parsed.deletedBillIds)
+        ? parsed.deletedBillIds.filter((id): id is string => typeof id === 'string')
+        : [];
+      const deletedRooms = new Set(deletedRoomIds);
+      const deletedBills = new Set(deletedBillIds);
+      // An intentionally empty room list must stay empty; do not recreate defaults after deletion.
+      const rooms = Array.isArray(parsed.rooms)
+        ? parsed.rooms.filter((room) => !deletedRooms.has(room.id))
+        : buildInitialRooms();
       const { menu, categoriesOrder } = ensureOriginalMenuPresent(
         Array.isArray(parsed.menu) ? parsed.menu : buildDefaultMenuItems(),
         Array.isArray(parsed.categoriesOrder) ? parsed.categoriesOrder : [...ORIGINAL_CATEGORIES]
@@ -251,12 +259,14 @@ export function loadHotelState(storageKey: string = STORAGE_KEY): HotelAriesStat
         rooms,
         categoriesOrder,
         menu,
-        drafts: parsed.drafts && typeof parsed.drafts === 'object' ? parsed.drafts : {},
-        bills: Array.isArray(parsed.bills) ? parsed.bills : [],
+        drafts: parsed.drafts && typeof parsed.drafts === 'object'
+          ? Object.fromEntries(Object.entries(parsed.drafts).filter(([roomId]) => !deletedRooms.has(roomId)))
+          : {},
+        bills: Array.isArray(parsed.bills) ? parsed.bills.filter((bill) => !deletedBills.has(bill.id)) : [],
         nextBillSeq: typeof parsed.nextBillSeq === 'number' && parsed.nextBillSeq >= 1001 ? parsed.nextBillSeq : 1001,
         language: parsed.language === 'hi' ? 'hi' : 'en',
-        deletedRoomIds: Array.isArray(parsed.deletedRoomIds) ? parsed.deletedRoomIds.filter((id): id is string => typeof id === 'string') : [],
-        deletedBillIds: Array.isArray(parsed.deletedBillIds) ? parsed.deletedBillIds.filter((id): id is string => typeof id === 'string') : [],
+        deletedRoomIds,
+        deletedBillIds,
       };
     }
 
