@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
@@ -85,6 +85,15 @@ export const BillingView: React.FC<BillingViewProps> = ({
   const [hotelError, setHotelError] = useState('');
   const [showPdfFormatOptions, setShowPdfFormatOptions] = useState(false);
   const [previewFormat, setPreviewFormat] = useState<'a4' | 'thermal' | null>(null);
+  // Keep text entry local while typing; commit once the field loses focus.
+  // This avoids parent/Firebase updates on every keystroke dropping characters.
+  const [guestNameDraft, setGuestNameDraft] = useState(activeRoom.guestName || '');
+  const [guestPhoneDraft, setGuestPhoneDraft] = useState(activeRoom.guestPhone || '');
+
+  useEffect(() => {
+    setGuestNameDraft(activeRoom.guestName || '');
+    setGuestPhoneDraft(activeRoom.guestPhone || '');
+  }, [activeRoom.id, activeRoom.guestName, activeRoom.guestPhone]);
 
   const qtyByItemId = useMemo(() => {
     const map = new Map<string, number>();
@@ -453,10 +462,14 @@ export const BillingView: React.FC<BillingViewProps> = ({
               <input
                 id="billing-guest-name"
                 type="text"
-                value={activeRoom.guestName}
-                onChange={(e) =>
-                  onUpdateRoomGuest(activeRoom.id, e.target.value, activeRoom.guestPhone)
-                }
+                value={guestNameDraft}
+                autoComplete="name"
+                onChange={(e) => setGuestNameDraft(e.target.value)}
+                onBlur={() => {
+                  if (guestNameDraft !== (activeRoom.guestName || '')) {
+                    onUpdateRoomGuest(activeRoom.id, guestNameDraft, activeRoom.guestPhone || '');
+                  }
+                }}
                 placeholder={t.guestNamePlaceholder}
                 className="w-full min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-white text-sm text-[#14221d] focus:outline-none focus:border-[#173b32]"
               />
@@ -469,10 +482,15 @@ export const BillingView: React.FC<BillingViewProps> = ({
               <input
                 id="billing-guest-phone"
                 type="tel"
-                value={activeRoom.guestPhone}
-                onChange={(e) =>
-                  onUpdateRoomGuest(activeRoom.id, activeRoom.guestName, e.target.value)
-                }
+                value={guestPhoneDraft}
+                inputMode="tel"
+                autoComplete="tel"
+                onChange={(e) => setGuestPhoneDraft(e.target.value)}
+                onBlur={() => {
+                  if (guestPhoneDraft !== (activeRoom.guestPhone || '')) {
+                    onUpdateRoomGuest(activeRoom.id, activeRoom.guestName || '', guestPhoneDraft);
+                  }
+                }}
                 placeholder={t.guestPhonePlaceholder}
                 className="w-full min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-white text-sm text-[#14221d] font-mono focus:outline-none focus:border-[#173b32]"
               />
