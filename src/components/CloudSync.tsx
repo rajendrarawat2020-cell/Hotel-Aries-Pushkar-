@@ -63,15 +63,15 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
           if (firstSnapshotRef.current) {
             firstSnapshotRef.current = false;
             const local = latestState.current;
-            const merged = mergeBackupIntoState(remote, {
+            const merged = mergeBackupIntoState(local, {
               app: 'Hotel Aries Food Billing',
               version: 2,
               exportedAt: new Date().toISOString(),
-              rooms: local.rooms,
-              categoriesOrder: local.categoriesOrder || [],
-              menu: local.menu,
-              drafts: local.drafts || {},
-              bills: local.bills,
+              rooms: remote.rooms,
+              categoriesOrder: remote.categoriesOrder || [],
+              menu: remote.menu,
+              drafts: remote.drafts || {},
+              bills: remote.bills,
               nextBillSeq: local.nextBillSeq || 1001,
               deletedRoomIds: local.deletedRoomIds || [],
               deletedBillIds: local.deletedBillIds || [],
@@ -93,7 +93,7 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
             // Merge every server snapshot with the latest local tombstones. This prevents
             // a stale device snapshot from restoring rooms or bills deleted elsewhere.
             const local = latestState.current;
-            const merged = mergeBackupIntoState(remote, {
+            const merged = mergeBackupIntoState(local, {
               app: 'Hotel Aries Food Billing',
               version: 2,
               exportedAt: new Date().toISOString(),
