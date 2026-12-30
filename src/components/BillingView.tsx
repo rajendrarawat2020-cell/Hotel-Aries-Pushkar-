@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
@@ -89,6 +89,19 @@ export const BillingView: React.FC<BillingViewProps> = ({
   // This avoids parent/Firebase updates on every keystroke dropping characters.
   const [guestNameDraft, setGuestNameDraft] = useState(activeRoom.guestName || '');
   const [guestPhoneDraft, setGuestPhoneDraft] = useState(activeRoom.guestPhone || '');
+
+  // Ignore an accidental second tap that lands on the newly-rendered minus
+  // control immediately after the Add button changes into quantity controls.
+  const recentlyAddedAt = useRef<Map<string, number>>(new Map());
+  const handleAddMenuItem = (item: MenuItem) => {
+    recentlyAddedAt.current.set(item.id, Date.now());
+    onAddItemToCart(item);
+  };
+  const handleDecreaseMenuItem = (itemId: string) => {
+    const addedAt = recentlyAddedAt.current.get(itemId) || 0;
+    if (Date.now() - addedAt < 650) return;
+    onUpdateCartQty(itemId, -1, true);
+  };
 
   useEffect(() => {
     setGuestNameDraft(activeRoom.guestName || '');
@@ -601,7 +614,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                     {qty === 0 ? (
                       <button
                         type="button"
-                        onClick={() => onAddItemToCart(item)}
+                        onClick={() => handleAddMenuItem(item)}
                         className="min-h-[44px] px-4 rounded-xl bg-[#173b32] text-white text-xs font-semibold hover:bg-[#112c25] active:scale-95 transition-all inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -611,7 +624,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
-                          onClick={() => onUpdateCartQty(item.id, -1, true)}
+                          onClick={() => handleDecreaseMenuItem(item.id)}
                           aria-label={`Remove one ${item.name}`}
                           className="min-h-[44px] min-w-[40px] rounded-xl bg-white border border-[#173b32]/25 text-[#173b32] flex items-center justify-center hover:bg-[#edf3ef] active:scale-95 transition-transform"
                         >
