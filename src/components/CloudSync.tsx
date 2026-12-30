@@ -97,14 +97,14 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
               app: 'Hotel Aries Food Billing',
               version: 2,
               exportedAt: new Date().toISOString(),
-              rooms: local.rooms,
-              categoriesOrder: local.categoriesOrder || [],
-              menu: local.menu,
-              drafts: local.drafts || {},
-              bills: local.bills,
-              nextBillSeq: local.nextBillSeq || 1001,
-              deletedRoomIds: local.deletedRoomIds || [],
-              deletedBillIds: local.deletedBillIds || [],
+              rooms: remote.rooms,
+              categoriesOrder: remote.categoriesOrder || [],
+              menu: remote.menu,
+              drafts: remote.drafts || {},
+              bills: remote.bills,
+              nextBillSeq: remote.nextBillSeq || 1001,
+              deletedRoomIds: remote.deletedRoomIds || [],
+              deletedBillIds: remote.deletedBillIds || [],
             });
             const remoteJson = JSON.stringify(remote);
             const mergedJson = JSON.stringify(merged);
