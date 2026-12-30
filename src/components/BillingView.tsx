@@ -37,7 +37,7 @@ interface BillingViewProps {
   onChangeActiveRoom: (roomId: string) => void;
   onUpdateRoomGuest: (roomId: string, guestName: string, guestPhone: string) => void;
   onAddItemToCart: (item: MenuItem) => void;
-  onUpdateCartQty: (itemId: string, qty: number) => void;
+  onUpdateCartQty: (itemId: string, qty: number, relative?: boolean) => void;
   onRemoveCartItem: (itemId: string) => void;
   onClearCart: () => void;
   onSaveBill: () => void;
@@ -291,7 +291,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => onUpdateCartQty(line.itemId, line.qty - 1)}
+                  onClick={() => onUpdateCartQty(line.itemId, -1, true)}
                   aria-label={`Decrease quantity of ${line.name}`}
                   className="min-h-[38px] min-w-[38px] rounded-lg border border-[#dfe5e0] bg-[#f5f6f2] text-[#14221d] flex items-center justify-center hover:bg-[#edf3ef] active:scale-95 transition-transform"
                 >
@@ -312,7 +312,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                 />
                 <button
                   type="button"
-                  onClick={() => onUpdateCartQty(line.itemId, line.qty + 1)}
+                  onClick={() => onUpdateCartQty(line.itemId, 1, true)}
                   aria-label={`Increase quantity of ${line.name}`}
                   className="min-h-[38px] min-w-[38px] rounded-lg border border-[#dfe5e0] bg-[#f5f6f2] text-[#14221d] flex items-center justify-center hover:bg-[#edf3ef] active:scale-95 transition-transform"
                 >
@@ -611,7 +611,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
-                          onClick={() => onUpdateCartQty(item.id, qty - 1)}
+                          onClick={() => onUpdateCartQty(item.id, -1, true)}
                           aria-label={`Remove one ${item.name}`}
                           className="min-h-[44px] min-w-[40px] rounded-xl bg-white border border-[#173b32]/25 text-[#173b32] flex items-center justify-center hover:bg-[#edf3ef] active:scale-95 transition-transform"
                         >
@@ -622,7 +622,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                         </span>
                         <button
                           type="button"
-                          onClick={() => onUpdateCartQty(item.id, qty + 1)}
+                          onClick={() => onUpdateCartQty(item.id, 1, true)}
                           aria-label={`Add one more ${item.name}`}
                           className="min-h-[44px] min-w-[40px] rounded-xl bg-[#173b32] text-white flex items-center justify-center hover:bg-[#112c25] active:scale-95 transition-transform"
                         >
