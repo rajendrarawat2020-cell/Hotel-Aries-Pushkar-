@@ -366,14 +366,20 @@ export default function App() {
   );
 
   const handleUpdateCartQty = useCallback(
-    (itemId: string, qty: number) => {
+    (itemId: string, value: number, relative = false) => {
       if (!activeRoom) return;
       setState((prev) => {
         const roomCart = prev.drafts[activeRoom.id] || [];
+        const currentLine = roomCart.find((line) => line.itemId === itemId);
+        const nextQty = relative
+          ? (currentLine?.qty || 0) + value
+          : value;
         const nextCart =
-          qty <= 0
-            ? roomCart.filter((l) => l.itemId !== itemId)
-            : roomCart.map((l) => (l.itemId === itemId ? { ...l, qty } : l));
+          nextQty <= 0
+            ? roomCart.filter((line) => line.itemId !== itemId)
+            : currentLine
+              ? roomCart.map((line) => line.itemId === itemId ? { ...line, qty: nextQty } : line)
+              : roomCart;
         return {
           ...prev,
           drafts: {
