@@ -508,7 +508,7 @@ export function mergeBackupIntoState(
   const mergedDrafts: Record<string, CartLine[]> = {};
   for (const [roomId, lines] of Object.entries(current.drafts || {})) if (validRoomIds.has(roomId)) mergedDrafts[roomId] = lines;
   for (const [roomId, lines] of Object.entries(backup.drafts || {})) {
-    if (validRoomIds.has(roomId) && (!mergedDrafts[roomId] || mergedDrafts[roomId].length === 0)) mergedDrafts[roomId] = lines;
+    if (validRoomIds.has(roomId) && !Object.prototype.hasOwnProperty.call(mergedDrafts, roomId)) mergedDrafts[roomId] = lines;
   }
 
   return {
