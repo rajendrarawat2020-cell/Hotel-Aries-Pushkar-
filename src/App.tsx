@@ -514,7 +514,7 @@ export default function App() {
         total,
         status: 'unpaid',
         hotelName: activeHotel?.name || 'Hotel Aries Pushkar',
-        recentOrders: [newOrder],
+        recentOrders: newOrder ? [newOrder] : [],
       };
       return {
         ...prev,
