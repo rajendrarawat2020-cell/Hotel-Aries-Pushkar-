@@ -95,6 +95,7 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
             // Merge every server snapshot with the latest local tombstones. This prevents
             // a stale device snapshot from restoring rooms or bills deleted elsewhere.
             const local = latestState.current;
+            const localHasUnsyncedChanges = JSON.stringify(local) !== lastCloudJson.current;
             const mergedBase = mergeBackupIntoState(local, {
               app: 'Hotel Aries Food Billing',
               version: 2,
@@ -102,22 +103,15 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
               rooms: remote.rooms,
               categoriesOrder: remote.categoriesOrder || [],
               menu: remote.menu,
-              drafts: remote.drafts || {},
+              // Do not let an older cloud snapshot overwrite a draft being edited
+              // locally. When local is clean, accept remote drafts for other devices.
+              drafts: localHasUnsyncedChanges ? (local.drafts || {}) : (remote.drafts || {}),
               bills: remote.bills,
               nextBillSeq: remote.nextBillSeq || 1001,
               deletedRoomIds: remote.deletedRoomIds || [],
               deletedBillIds: remote.deletedBillIds || [],
             });
-            // After initial load, the server snapshot is authoritative for active drafts.
-            // A missing/empty room draft means its previous order was saved; do not
-            // resurrect it from a stale device's local state.
-            const validRemoteRoomIds = new Set(mergedBase.rooms.map((room) => room.id));
-            const authoritativeDrafts = Object.fromEntries(
-              Object.entries(remote.drafts || {}).filter(([roomId, lines]) =>
-                validRemoteRoomIds.has(roomId) && Array.isArray(lines) && lines.length > 0
-              )
-            );
-            const merged = { ...mergedBase, drafts: authoritativeDrafts };
+            const merged = mergedBase;
             const remoteJson = JSON.stringify(remote);
             const mergedJson = JSON.stringify(merged);
             lastCloudJson.current = mergedJson;
