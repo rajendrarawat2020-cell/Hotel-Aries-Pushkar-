@@ -53,6 +53,8 @@ export default function App() {
   const navigationStack = useRef<AppTab[]>(['rooms']);
   // Prevent rapid repeated taps from saving the same room draft more than once.
   const savingRoomsRef = useRef<Set<string>>(new Set());
+  // Rooms whose saved bill was reopened for editing (not a new order).
+  const editingRoomsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     for (const roomId of savingRoomsRef.current) {
@@ -441,7 +443,8 @@ export default function App() {
       const lines = prev.drafts[roomId] || [];
       if (lines.length === 0) return prev;
       const createdAt = new Date().toISOString();
-      const newOrder: RecentOrder = {
+      const isEditingSavedBill = editingRoomsRef.current.has(roomId);
+      const newOrder: RecentOrder | null = isEditingSavedBill ? null : {
         id: 'order-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
         createdAt,
         items: lines.map((line) => ({ ...line })),
@@ -451,8 +454,11 @@ export default function App() {
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       )[0];
 
+      // Reopened bills contain the complete saved bill. Replace its lines on edit;
+      // do not append the old bill quantities to themselves or create a fake new order.
       const combinedLines = new Map<string, CartLine>();
-      for (const line of [...roomBills.flatMap((bill) => bill.items), ...lines]) {
+      const sourceLines = isEditingSavedBill ? lines : [...roomBills.flatMap((bill) => bill.items), ...lines];
+      for (const line of sourceLines) {
         const key = [line.itemId, line.name.trim().toLowerCase(), line.price].join('|');
         const existing = combinedLines.get(key);
         if (existing) existing.qty += line.qty;
@@ -465,11 +471,14 @@ export default function App() {
           ? bill.recentOrders
           : [{ id: 'legacy-' + bill.id, createdAt: bill.createdAt, items: bill.items.map((line) => ({ ...line })) }]
       );
-      const recentOrders = [...previousOrders, newOrder]
-        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-        .slice(-50);
+      const recentOrders = newOrder
+        ? [...previousOrders, newOrder]
+            .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+            .slice(-50)
+        : previousOrders;
 
       const { [activeRoom.id]: _clearedDraft, ...otherDrafts } = prev.drafts;
+      editingRoomsRef.current.delete(roomId);
       if (latestBill) {
         const removedBillIds = roomBills.filter((bill) => bill.id !== latestBill.id).map((bill) => bill.id);
         const updatedBill: SavedBill = {
@@ -540,6 +549,7 @@ export default function App() {
         : state.rooms[0]?.id;
       if (!targetRoomId) return;
 
+      editingRoomsRef.current.add(targetRoomId);
       setState((prev) => ({
         ...prev,
         rooms: prev.rooms.map((r) =>
