@@ -45,7 +45,7 @@ interface BillingViewProps {
   onUpdateCartQty: (itemId: string, qty: number, relative?: boolean) => void;
   onRemoveCartItem: (itemId: string) => void;
   onClearCart: () => void;
-  onSaveBill: () => void;
+  onSaveBill: (guestName?: string, guestPhone?: string) => void;
   onPrintBill: (bill: PrintableBillData) => void;
   onNotify: (message: string) => void;
   hotelAccounts: HotelAccount[];
@@ -150,13 +150,13 @@ export const BillingView: React.FC<BillingViewProps> = ({
       billNumber,
       roomName: activeRoom.name,
       hotelName,
-      guestName: activeRoom.guestName,
-      guestPhone: activeRoom.guestPhone,
+      guestName: guestNameDraft.trim(),
+      guestPhone: guestPhoneDraft.trim(),
       createdAt: new Date().toISOString(),
       items: cart,
       total: totalAmount,
     }),
-    [billNumber, activeRoom.name, activeRoom.guestName, activeRoom.guestPhone, cart, totalAmount, hotelName]
+    [billNumber, activeRoom.name, guestNameDraft, guestPhoneDraft, cart, totalAmount, hotelName]
   );
 
   const handlePickGuestContact = async () => {
@@ -229,8 +229,8 @@ export const BillingView: React.FC<BillingViewProps> = ({
       doc.setFont('helvetica', 'normal');
       doc.text('Room: ' + activeRoom.name, margin, y);
       y += lineHeight;
-      if (activeRoom.guestName) { doc.text('Guest: ' + activeRoom.guestName, margin, y, { maxWidth: width - margin * 2 }); y += lineHeight; }
-      if (activeRoom.guestPhone) { doc.text('Mobile: ' + activeRoom.guestPhone, margin, y); y += lineHeight; }
+      if (guestNameDraft.trim()) { doc.text('Guest: ' + guestNameDraft.trim(), margin, y, { maxWidth: width - margin * 2 }); y += lineHeight; }
+      if (guestPhoneDraft.trim()) { doc.text('Mobile: ' + guestPhoneDraft.trim(), margin, y); y += lineHeight; }
       doc.text('Date: ' + new Date().toLocaleString('en-IN'), margin, y, { maxWidth: width - margin * 2 });
       y += lineHeight + 2;
       doc.setLineDashPattern([1, 1], 0);
@@ -392,7 +392,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
             type="button"
             disabled={cart.length === 0}
             onClick={() => {
-              onSaveBill();
+              onSaveBill(guestNameDraft.trim(), guestPhoneDraft.trim());
               setMobileSheetOpen(false);
             }}
             className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#173b32] text-white text-sm font-semibold hover:bg-[#112c25] disabled:opacity-45 disabled:pointer-events-none active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap"
@@ -511,7 +511,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                   onChange={(e) => setGuestNameDraft(e.target.value)}
                   onBlur={() => {
                     if (guestNameDraft !== (activeRoom.guestName || '')) {
-                      onUpdateRoomGuest(activeRoom.id, guestNameDraft, activeRoom.guestPhone || '');
+                      onUpdateRoomGuest(activeRoom.id, guestNameDraft, guestPhoneDraft);
                     }
                   }}
                   placeholder={t.guestNamePlaceholder}
@@ -542,7 +542,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                 onChange={(e) => setGuestPhoneDraft(e.target.value)}
                 onBlur={() => {
                   if (guestPhoneDraft !== (activeRoom.guestPhone || '')) {
-                    onUpdateRoomGuest(activeRoom.id, activeRoom.guestName || '', guestPhoneDraft);
+                    onUpdateRoomGuest(activeRoom.id, guestNameDraft, guestPhoneDraft);
                   }
                 }}
                 placeholder={t.guestPhonePlaceholder}
