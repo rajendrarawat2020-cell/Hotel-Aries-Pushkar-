@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Share } from '@capacitor/share';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import {
   MessageCircle,
+  ContactRound,
   Minus,
   Plus,
   Pencil,
@@ -25,6 +26,10 @@ import {
 } from '../utils/billFormat';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PdfPreview } from './PdfPreview';
+
+interface ContactPickerResult { name: string; phone: string; }
+interface ContactPickerPlugin { pickContact(): Promise<ContactPickerResult>; }
+const ContactPicker = registerPlugin<ContactPickerPlugin>('ContactPicker');
 
 interface BillingViewProps {
   rooms: Room[];
@@ -153,6 +158,31 @@ export const BillingView: React.FC<BillingViewProps> = ({
     }),
     [billNumber, activeRoom.name, activeRoom.guestName, activeRoom.guestPhone, cart, totalAmount, hotelName]
   );
+
+  const handlePickGuestContact = async () => {
+    if (!Capacitor.isNativePlatform()) {
+      onNotify('Phone contacts picker is available in the Android app.');
+      return;
+    }
+    try {
+      const selected = await ContactPicker.pickContact();
+      const name = (selected.name || '').trim();
+      const phone = (selected.phone || '').replace(/[^+0-9]/g, '');
+      if (!name && !phone) {
+        onNotify('Selected contact has no name or mobile number.');
+        return;
+      }
+      setGuestNameDraft(name);
+      setGuestPhoneDraft(phone);
+      onUpdateRoomGuest(activeRoom.id, name, phone);
+      onNotify('Guest name and mobile number added from contacts.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (!/cancel|canceled|cancelled/i.test(message)) {
+        onNotify('Contacts could not be opened. Please allow contact access and try again.');
+      }
+    }
+  };
 
   const handleAddRoomRent = () => {
     const raw = window.prompt('Enter Room Rent amount (₹):');
@@ -472,20 +502,31 @@ export const BillingView: React.FC<BillingViewProps> = ({
               <label htmlFor="billing-guest-name" className="block text-xs font-medium text-[#5b6962] mb-1">
                 {t.guestName}
               </label>
-              <input
-                id="billing-guest-name"
-                type="text"
-                value={guestNameDraft}
-                autoComplete="name"
-                onChange={(e) => setGuestNameDraft(e.target.value)}
-                onBlur={() => {
-                  if (guestNameDraft !== (activeRoom.guestName || '')) {
-                    onUpdateRoomGuest(activeRoom.id, guestNameDraft, activeRoom.guestPhone || '');
-                  }
-                }}
-                placeholder={t.guestNamePlaceholder}
-                className="w-full min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-white text-sm text-[#14221d] focus:outline-none focus:border-[#173b32]"
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  id="billing-guest-name"
+                  type="text"
+                  value={guestNameDraft}
+                  autoComplete="name"
+                  onChange={(e) => setGuestNameDraft(e.target.value)}
+                  onBlur={() => {
+                    if (guestNameDraft !== (activeRoom.guestName || '')) {
+                      onUpdateRoomGuest(activeRoom.id, guestNameDraft, activeRoom.guestPhone || '');
+                    }
+                  }}
+                  placeholder={t.guestNamePlaceholder}
+                  className="min-w-0 flex-1 w-full min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-white text-sm text-[#14221d] focus:outline-none focus:border-[#173b32]"
+                />
+                <button
+                  type="button"
+                  onClick={handlePickGuestContact}
+                  aria-label="Choose guest from phone contacts"
+                  title="Choose from phone contacts"
+                  className="min-h-[44px] min-w-[46px] rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-[#173b32] flex items-center justify-center hover:bg-[#edf3ef] active:scale-95 transition-transform"
+                >
+                  <ContactRound className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             <div>
