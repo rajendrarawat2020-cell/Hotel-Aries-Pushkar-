@@ -431,12 +431,14 @@ export default function App() {
   }, [activeRoom, notify]);
 
   // Save or update the single running bill for this room.
-  const handleSaveBill = useCallback(() => {
+  const handleSaveBill = useCallback((guestNameOverride?: string, guestPhoneOverride?: string) => {
     if (!activeRoom) return;
     const roomId = activeRoom.id;
     if (savingRoomsRef.current.has(roomId)) return;
     savingRoomsRef.current.add(roomId);
     const isEditingSavedBill = editingRoomsRef.current.has(roomId);
+    const finalGuestName = (guestNameOverride ?? activeRoom.guestName ?? '').trim();
+    const finalGuestPhone = (guestPhoneOverride ?? activeRoom.guestPhone ?? '').trim();
 
     setState((prev) => {
       // Always read the latest draft inside the state transaction. A second tap
@@ -483,8 +485,8 @@ export default function App() {
         const updatedBill: SavedBill = {
           ...latestBill,
           roomNameSnapshot: activeRoom.name,
-          guestName: activeRoom.guestName.trim() || latestBill.guestName,
-          guestPhone: activeRoom.guestPhone.trim() || latestBill.guestPhone,
+          guestName: finalGuestName,
+          guestPhone: finalGuestPhone,
           items,
           total,
           status: 'unpaid',
@@ -493,6 +495,7 @@ export default function App() {
         };
         return {
           ...prev,
+          rooms: prev.rooms.map((room) => room.id === roomId ? { ...room, guestName: finalGuestName, guestPhone: finalGuestPhone } : room),
           bills: prev.bills
             .filter((bill) => bill.roomId !== activeRoom.id || bill.id === latestBill.id)
             .map((bill) => bill.id === latestBill.id ? updatedBill : bill),
@@ -507,8 +510,8 @@ export default function App() {
         billNumber,
         roomId: activeRoom.id,
         roomNameSnapshot: activeRoom.name,
-        guestName: activeRoom.guestName.trim(),
-        guestPhone: activeRoom.guestPhone.trim(),
+        guestName: finalGuestName,
+        guestPhone: finalGuestPhone,
         createdAt,
         items,
         total,
@@ -518,6 +521,7 @@ export default function App() {
       };
       return {
         ...prev,
+        rooms: prev.rooms.map((room) => room.id === roomId ? { ...room, guestName: finalGuestName, guestPhone: finalGuestPhone } : room),
         bills: [newBill, ...prev.bills],
         nextBillSeq: prev.nextBillSeq + 1,
         drafts: otherDrafts,
