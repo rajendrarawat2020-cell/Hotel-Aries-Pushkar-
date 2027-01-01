@@ -56,7 +56,9 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
     setStatus('Checking cloud data…');
     const ref = doc(db, 'users', user.uid, 'hotels', activeHotelId);
     const unsubscribe = onSnapshot(ref, async (snapshot) => {
-      if (snapshot.metadata.fromCache) return;
+      // Ignore local pending-write echoes; they can cause the sync label to
+      // flicker while a save is still being acknowledged by Firestore.
+      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
       if (snapshot.exists()) {
         const remote = snapshot.data().state as HotelAriesState | undefined;
         if (remote && Array.isArray(remote.rooms) && Array.isArray(remote.bills) && Array.isArray(remote.menu)) {
@@ -78,7 +80,7 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
             });
             const mergedJson = JSON.stringify(merged);
             lastCloudJson.current = mergedJson;
-            setState(merged);
+            if (mergedJson !== JSON.stringify(local)) setState(merged);
             if (mergedJson !== JSON.stringify(remote)) {
               try {
                 await setDoc(ref, { state: merged, updatedAt: serverTimestamp() });
@@ -109,7 +111,7 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
             const remoteJson = JSON.stringify(remote);
             const mergedJson = JSON.stringify(merged);
             lastCloudJson.current = mergedJson;
-            setState(merged);
+            if (mergedJson !== JSON.stringify(local)) setState(merged);
             if (mergedJson !== remoteJson) {
               try {
                 await setDoc(ref, { state: merged, updatedAt: serverTimestamp() });
