@@ -436,6 +436,7 @@ export default function App() {
     const roomId = activeRoom.id;
     if (savingRoomsRef.current.has(roomId)) return;
     savingRoomsRef.current.add(roomId);
+    const isEditingSavedBill = editingRoomsRef.current.has(roomId);
 
     setState((prev) => {
       // Always read the latest draft inside the state transaction. A second tap
@@ -443,7 +444,6 @@ export default function App() {
       const lines = prev.drafts[roomId] || [];
       if (lines.length === 0) return prev;
       const createdAt = new Date().toISOString();
-      const isEditingSavedBill = editingRoomsRef.current.has(roomId);
       const newOrder: RecentOrder | null = isEditingSavedBill ? null : {
         id: 'order-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
         createdAt,
@@ -478,7 +478,6 @@ export default function App() {
         : previousOrders;
 
       const { [activeRoom.id]: _clearedDraft, ...otherDrafts } = prev.drafts;
-      editingRoomsRef.current.delete(roomId);
       if (latestBill) {
         const removedBillIds = roomBills.filter((bill) => bill.id !== latestBill.id).map((bill) => bill.id);
         const updatedBill: SavedBill = {
@@ -524,6 +523,7 @@ export default function App() {
         drafts: otherDrafts,
       };
     });
+    editingRoomsRef.current.delete(roomId);
 
     setHistoryRoomFilter(activeRoom.id);
     notify('Room ' + activeRoom.name + ' bill updated with the latest order.');
