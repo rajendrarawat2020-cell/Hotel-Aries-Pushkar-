@@ -521,7 +521,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                   type="button"
                   onClick={handlePickGuestContact}
                   aria-label="Choose guest from phone contacts"
-                  title="Choose from phone contacts"
+                  title="Select guest from phone contacts"
                   className="min-h-[44px] min-w-[46px] rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-[#173b32] flex items-center justify-center hover:bg-[#edf3ef] active:scale-95 transition-transform"
                 >
                   <ContactRound className="w-5 h-5" />
