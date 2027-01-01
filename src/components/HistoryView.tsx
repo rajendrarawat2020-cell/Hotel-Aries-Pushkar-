@@ -389,7 +389,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                           </div>
                         ))}
                         <div className="flex items-center justify-between border-t pt-2"><span className="text-sm font-semibold">Updated Total</span><span className="font-mono font-bold">₹{formatRupees(editingItems.reduce((sum, line) => sum + line.price * line.qty, 0))}</span></div>
-                        <div className="flex gap-2"><button type="button" onClick={() => { const savedItems = editingItems.filter((line) => (quantityDrafts[line.itemId] ?? String(line.qty)).trim() !== '' && Number(line.qty) > 0).map((line) => ({ ...line, name: line.name.trim() || 'Item' })); onUpdateBill(bill.id, savedItems); setQuantityDrafts({}); setPriceDrafts({}); setEditingBillId(null); onNotify('Bill ' + bill.billNumber + ' updated.'); }} disabled={editingItems.length === 0} className="min-h-[42px] px-4 rounded-lg bg-[#173b32] text-white text-sm font-semibold disabled:opacity-40">Save Changes</button><button type="button" onClick={() => setEditingBillId(null)} className="min-h-[42px] px-4 rounded-lg border text-sm">Cancel</button></div>
+                        <div className="flex gap-2"><button type="button" onClick={() => { const savedItems = editingItems.map((line) => {
+                            const qtyRaw = (quantityDrafts[line.itemId] ?? String(line.qty)).trim();
+                            const priceRaw = (priceDrafts[line.itemId] ?? String(line.price)).trim();
+                            const qty = /^\d+$/.test(qtyRaw) ? Number(qtyRaw) : line.qty;
+                            const price = /^\d+(\.\d*)?$/.test(priceRaw) ? Number(priceRaw) : line.price;
+                            return { ...line, qty, price, name: line.name.trim() || 'Item' };
+                          }).filter((line) => Number.isSafeInteger(line.qty) && line.qty > 0 && Number.isFinite(line.price) && line.price >= 0);
+                          onUpdateBill(bill.id, savedItems); setQuantityDrafts({}); setPriceDrafts({}); setEditingBillId(null); onNotify('Bill ' + bill.billNumber + ' updated.'); }} disabled={editingItems.length === 0} className="min-h-[42px] px-4 rounded-lg bg-[#173b32] text-white text-sm font-semibold disabled:opacity-40">Save Changes</button><button type="button" onClick={() => setEditingBillId(null)} className="min-h-[42px] px-4 rounded-lg border text-sm">Cancel</button></div>
                       </>
                     ) : bill.items.map((line, idx) => (
                       <div key={`${bill.id}-${line.itemId}-${idx}`} className="flex items-center justify-between text-sm py-1">
