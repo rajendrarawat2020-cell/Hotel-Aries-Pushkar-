@@ -95,7 +95,7 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
             // Merge every server snapshot with the latest local tombstones. This prevents
             // a stale device snapshot from restoring rooms or bills deleted elsewhere.
             const local = latestState.current;
-            const merged = mergeBackupIntoState(local, {
+            const mergedBase = mergeBackupIntoState(local, {
               app: 'Hotel Aries Food Billing',
               version: 2,
               exportedAt: new Date().toISOString(),
@@ -108,6 +108,16 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
               deletedRoomIds: remote.deletedRoomIds || [],
               deletedBillIds: remote.deletedBillIds || [],
             });
+            // After initial load, the server snapshot is authoritative for active drafts.
+            // A missing/empty room draft means its previous order was saved; do not
+            // resurrect it from a stale device's local state.
+            const validRemoteRoomIds = new Set(mergedBase.rooms.map((room) => room.id));
+            const authoritativeDrafts = Object.fromEntries(
+              Object.entries(remote.drafts || {}).filter(([roomId, lines]) =>
+                validRemoteRoomIds.has(roomId) && Array.isArray(lines) && lines.length > 0
+              )
+            );
+            const merged = { ...mergedBase, drafts: authoritativeDrafts };
             const remoteJson = JSON.stringify(remote);
             const mergedJson = JSON.stringify(merged);
             lastCloudJson.current = mergedJson;
