@@ -61,6 +61,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
   const [editingItems, setEditingItems] = useState<CartLine[]>([]);
   const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({});
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
   const [shareBill, setShareBill] = useState<SavedBill | null>(null);
   const [previewFormat, setPreviewFormat] = useState<'a4' | 'thermal' | null>(null);
   const [recentOrderBill, setRecentOrderBill] = useState<SavedBill | null>(null);
@@ -382,13 +383,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         {editingItems.map((line, idx) => (
                           <div key={bill.id + '-edit-' + idx} className="grid grid-cols-12 gap-2 items-center">
                             <input aria-label="Item name" value={line.name} onChange={(e) => setEditingItems((prev) => prev.map((item, i) => i === idx ? { ...item, name: e.target.value } : item))} className="col-span-6 min-h-[40px] px-2 rounded-lg border border-[#dfe5e0] text-sm min-w-0" />
-                            <input aria-label="Item price" type="number" min="0" step="1" value={line.price} onChange={(e) => setEditingItems((prev) => prev.map((item, i) => i === idx ? { ...item, price: Math.max(0, Number(e.target.value) || 0) } : item))} className="col-span-3 min-h-[40px] px-2 rounded-lg border border-[#dfe5e0] text-sm font-mono min-w-0" />
+                            <input aria-label="Item price" type="text" inputMode="decimal" value={priceDrafts[line.itemId] ?? String(line.price)} onChange={(e) => { const raw = e.target.value; setPriceDrafts((prev) => ({ ...prev, [line.itemId]: raw })); if (raw === '' || /^\\d+(\\.\\d*)?$/.test(raw)) { const price = raw === '' ? 0 : Number(raw); if (Number.isFinite(price)) setEditingItems((prev) => prev.map((item, i) => i === idx ? { ...item, price } : item)); } }} className="col-span-3 min-h-[40px] px-2 rounded-lg border border-[#dfe5e0] text-sm font-mono min-w-0" />
                             <input aria-label="Quantity" type="text" inputMode="numeric" pattern="[0-9]*" value={quantityDrafts[line.itemId] ?? String(line.qty)} onChange={(e) => { const raw = e.target.value; setQuantityDrafts((prev) => ({ ...prev, [line.itemId]: raw })); if (/^[1-9]\\d*$/.test(raw)) { const qty = Number(raw); if (Number.isSafeInteger(qty)) setEditingItems((prev) => prev.map((item, i) => i === idx ? { ...item, qty } : item)); } }} className="col-span-3 min-h-[40px] px-2 rounded-lg border border-[#dfe5e0] text-sm font-mono min-w-0" />
                             <p className="col-span-12 text-right text-xs text-[#5b6962]">Line total: ₹{formatRupees(line.price * line.qty)}</p>
                           </div>
                         ))}
                         <div className="flex items-center justify-between border-t pt-2"><span className="text-sm font-semibold">Updated Total</span><span className="font-mono font-bold">₹{formatRupees(editingItems.reduce((sum, line) => sum + line.price * line.qty, 0))}</span></div>
-                        <div className="flex gap-2"><button type="button" onClick={() => { const savedItems = editingItems.filter((line) => (quantityDrafts[line.itemId] ?? String(line.qty)).trim() !== '' && Number(line.qty) > 0).map((line) => ({ ...line, name: line.name.trim() || 'Item' })); onUpdateBill(bill.id, savedItems); setQuantityDrafts({}); setEditingBillId(null); onNotify('Bill ' + bill.billNumber + ' updated.'); }} disabled={editingItems.length === 0} className="min-h-[42px] px-4 rounded-lg bg-[#173b32] text-white text-sm font-semibold disabled:opacity-40">Save Changes</button><button type="button" onClick={() => setEditingBillId(null)} className="min-h-[42px] px-4 rounded-lg border text-sm">Cancel</button></div>
+                        <div className="flex gap-2"><button type="button" onClick={() => { const savedItems = editingItems.filter((line) => (quantityDrafts[line.itemId] ?? String(line.qty)).trim() !== '' && Number(line.qty) > 0).map((line) => ({ ...line, name: line.name.trim() || 'Item' })); onUpdateBill(bill.id, savedItems); setQuantityDrafts({}); setPriceDrafts({}); setEditingBillId(null); onNotify('Bill ' + bill.billNumber + ' updated.'); }} disabled={editingItems.length === 0} className="min-h-[42px] px-4 rounded-lg bg-[#173b32] text-white text-sm font-semibold disabled:opacity-40">Save Changes</button><button type="button" onClick={() => setEditingBillId(null)} className="min-h-[42px] px-4 rounded-lg border text-sm">Cancel</button></div>
                       </>
                     ) : bill.items.map((line, idx) => (
                       <div key={`${bill.id}-${line.itemId}-${idx}`} className="flex items-center justify-between text-sm py-1">
@@ -401,7 +402,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
                 {/* Action Controls Row */}
                 <div className="pt-3 border-t border-[#edf0ed] flex flex-wrap items-center gap-2">
-                  <button type="button" onClick={() => { setExpandedBillId(bill.id); setEditingBillId(bill.id); setEditingItems(bill.items.map((line) => ({ ...line }))); setQuantityDrafts({}); }} className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#dfe5e0] bg-white text-xs font-semibold text-[#173b32]">Edit Bill</button>
+                  <button type="button" onClick={() => { setExpandedBillId(bill.id); setEditingBillId(bill.id); setEditingItems(bill.items.map((line) => ({ ...line }))); setQuantityDrafts({}); setPriceDrafts({}); }} className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#dfe5e0] bg-white text-xs font-semibold text-[#173b32]">Edit Bill</button>
                   <button
                     type="button"
                     onClick={() => onToggleBillStatus(bill.id)}
