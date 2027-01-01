@@ -51,6 +51,14 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const navigationStack = useRef<AppTab[]>(['rooms']);
+  // Prevent rapid repeated taps from saving the same room draft more than once.
+  const savingRoomsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    for (const roomId of savingRoomsRef.current) {
+      if (!(state.drafts[roomId]?.length)) savingRoomsRef.current.delete(roomId);
+    }
+  }, [state.drafts]);
   const navigateToTab = useCallback((tab: AppTab) => {
     const current = navigationStack.current[navigationStack.current.length - 1] || 'rooms';
     if (tab === current) return;
@@ -423,18 +431,22 @@ export default function App() {
   // Save or update the single running bill for this room.
   const handleSaveBill = useCallback(() => {
     if (!activeRoom) return;
-    const lines = state.drafts[activeRoom.id] || [];
-    if (lines.length === 0) return;
-
-    const createdAt = new Date().toISOString();
-    const newOrder: RecentOrder = {
-      id: 'order-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
-      createdAt,
-      items: lines.map((line) => ({ ...line })),
-    };
+    const roomId = activeRoom.id;
+    if (savingRoomsRef.current.has(roomId)) return;
+    savingRoomsRef.current.add(roomId);
 
     setState((prev) => {
-      const roomBills = prev.bills.filter((bill) => bill.roomId === activeRoom.id);
+      // Always read the latest draft inside the state transaction. A second tap
+      // must not reuse the old cart snapshot and append the same order again.
+      const lines = prev.drafts[roomId] || [];
+      if (lines.length === 0) return prev;
+      const createdAt = new Date().toISOString();
+      const newOrder: RecentOrder = {
+        id: 'order-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+        createdAt,
+        items: lines.map((line) => ({ ...line })),
+      };
+      const roomBills = prev.bills.filter((bill) => bill.roomId === roomId);
       const latestBill = [...roomBills].sort((a, b) =>
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       )[0];
@@ -506,7 +518,7 @@ export default function App() {
 
     setHistoryRoomFilter(activeRoom.id);
     notify('Room ' + activeRoom.name + ' bill updated with the latest order.');
-  }, [activeRoom, state.drafts, activeHotel, notify]);
+  }, [activeRoom, activeHotel, notify]);
 
   // History Operations
   const handleToggleBillStatus = useCallback(
