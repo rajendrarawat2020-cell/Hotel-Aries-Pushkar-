@@ -35,8 +35,11 @@ export const PdfPreview: React.FC<PdfPreviewProps> = ({ bill, format, onBack, on
               {bill.items.map((item, index) => <div key={item.itemId + '-' + index} className="grid grid-cols-[1fr_32px_72px] gap-1 items-start"><span className="break-words">{item.name}</span><span className="text-right">{item.qty}</span><span className="text-right whitespace-nowrap">Rs {formatRupees(item.price * item.qty)}</span></div>)}
             </div>
             <div className={`${dottedRule} my-3`} />
-            <div className={`py-2 text-center font-bold ${thermal ? 'text-sm' : 'text-xl'}`}>
-              Total Amount: ₹{formatRupees(bill.total)}
+            <div className={`py-2 space-y-1 ${thermal ? 'text-[10px]' : 'text-sm'}`}>
+              <div className="flex justify-between"><span>Subtotal</span><b>₹{formatRupees(bill.total)}</b></div>
+              {(bill.discount || 0) > 0 && <div className="flex justify-between"><span>Discount</span><b>-₹{formatRupees(bill.discount || 0)}</b></div>}
+              {(bill.advancePaid || 0) > 0 && <div className="flex justify-between"><span>Advance Paid</span><b>-₹{formatRupees(bill.advancePaid || 0)}</b></div>}
+              <div className="flex justify-between border-t border-black pt-2 font-bold"><span>Total Due</span><span>₹{formatRupees(Math.max(0, bill.total - (bill.discount || 0) - (bill.advancePaid || 0)))}</span></div>
             </div>
             <div className={dottedRule} />
             <div className={`py-2 text-center font-bold uppercase ${thermal ? 'text-xs' : 'text-sm'}`}>
