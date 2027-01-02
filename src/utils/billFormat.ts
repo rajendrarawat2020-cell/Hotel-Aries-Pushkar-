@@ -29,6 +29,8 @@ export interface PrintableBillData {
   createdAt: string;
   items: CartLine[];
   total: number;
+  discount?: number;
+  advancePaid?: number;
   status?: BillStatus;
   hotelName?: string;
 }
@@ -48,7 +50,9 @@ export function formatWhatsAppBillText(bill: PrintableBillData): string {
         `${item.name} x${item.qty}  -  ₹${formatRupees(item.price * item.qty)}`
     ),
     '------------------------',
-    `*TOTAL: ₹${formatRupees(bill.total)}*`,
+    bill.discount ? `Discount: -₹${formatRupees(bill.discount)}` : null,
+    bill.advancePaid ? `Advance Paid: -₹${formatRupees(bill.advancePaid)}` : null,
+    `*TOTAL DUE: ₹${formatRupees(Math.max(0, bill.total - (bill.discount || 0) - (bill.advancePaid || 0)))}*`,
     'Thank you for staying at ' + (bill.hotelName || 'Hotel Aries Pushkar') + '!',
   ].filter(Boolean);
 
