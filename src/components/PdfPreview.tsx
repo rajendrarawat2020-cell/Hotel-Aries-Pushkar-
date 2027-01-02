@@ -19,7 +19,7 @@ export const PdfPreview: React.FC<PdfPreviewProps> = ({ bill, format, onBack, on
           <button type="button" onClick={onBack} className="min-h-[40px] px-3 rounded-lg border border-[#dfe5e0] text-sm">Back</button>
         </div>
         <div className="flex-1 overflow-auto p-3 sm:p-6">
-          <div className={`mx-auto bg-white text-black shadow-md ${thermal ? 'w-[80mm] max-w-full p-3' : 'w-full max-w-[210mm] min-h-[270mm] p-6 sm:p-10'}`} style={{ fontFamily: 'Arial, sans-serif' }}>
+          <div id="bill-preview-paper" className={`mx-auto bg-white text-black shadow-md ${thermal ? 'w-[80mm] max-w-full p-3' : 'w-full max-w-[210mm] min-h-[270mm] p-6 sm:p-10'}`} style={{ fontFamily: 'Arial, sans-serif' }}>
             <h1 className={`text-center font-bold break-words ${thermal ? 'text-base' : 'text-2xl'}`}>{bill.hotelName || 'Food Bill'}</h1>
             <p className={`text-center mt-1 ${thermal ? 'text-[10px]' : 'text-sm'}`}>FOOD & ROOM SERVICE BILL</p>
             <div className={`mt-4 space-y-1 ${thermal ? 'text-[10px]' : 'text-sm'}`}>
