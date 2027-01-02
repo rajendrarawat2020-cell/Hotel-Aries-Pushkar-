@@ -37,6 +37,7 @@ interface HistoryViewProps {
   onReopenBill: (bill: SavedBill) => void;
   onDeleteBill: (billId: string) => void;
   onUpdateBill: (billId: string, items: CartLine[]) => void;
+  onUpdateBillAmounts: (billId: string, amounts: { discount: number; advancePaid: number }) => void;
   onPrintBill: (bill: PrintableBillData) => void;
   hotelName: string;
   onNotify: (message: string) => void;
@@ -52,6 +53,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onReopenBill,
   onDeleteBill,
   onUpdateBill,
+  onUpdateBillAmounts,
   onPrintBill,
   hotelName,
   onNotify,
@@ -110,6 +112,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     createdAt: b.createdAt,
     items: b.items,
     total: b.total,
+    discount: b.discount || 0,
+    advancePaid: b.advancePaid || 0,
     status: b.status,
     hotelName: b.hotelName || hotelName,
   });
@@ -175,7 +179,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       y += lineHeight + 2;
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(isThermal ? 10 : 14);
-      doc.text('Total Amount: Rs ' + formatRupees(data.total), width / 2, y, { align: 'center' });
+      doc.setFontSize(isThermal ? 8 : 11);
+      if (data.discount) { doc.text('Discount: -Rs ' + formatRupees(data.discount), margin, y); y += lineHeight; }
+      if (data.advancePaid) { doc.text('Advance Paid: -Rs ' + formatRupees(data.advancePaid), margin, y); y += lineHeight; }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(isThermal ? 10 : 14);
+      doc.text('Total Due: Rs ' + formatRupees(Math.max(0, data.total - (data.discount || 0) - (data.advancePaid || 0))), width / 2, y, { align: 'center' });
       y += lineHeight + 2;
       doc.setLineDashPattern([1, 1], 0);
       doc.line(margin, y, right, y);
@@ -352,7 +361,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
                   <div className="flex items-center justify-between sm:justify-end gap-3">
                     <span className="text-xl font-bold font-mono tabular-nums text-[#173b32]">
-                      ₹{formatRupees(bill.total)}
+                      ₹{formatRupees(Math.max(0, bill.total - (bill.discount || 0) - (bill.advancePaid || 0)))}
                     </span>
                     <button
                       type="button"
@@ -398,17 +407,27 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                           }).filter((line) => Number.isSafeInteger(line.qty) && line.qty > 0 && Number.isFinite(line.price) && line.price >= 0);
                           onUpdateBill(bill.id, savedItems); setQuantityDrafts({}); setPriceDrafts({}); setEditingBillId(null); onNotify('Bill ' + bill.billNumber + ' updated.'); }} disabled={editingItems.length === 0} className="min-h-[42px] px-4 rounded-lg bg-[#173b32] text-white text-sm font-semibold disabled:opacity-40">Save Changes</button><button type="button" onClick={() => setEditingBillId(null)} className="min-h-[42px] px-4 rounded-lg border text-sm">Cancel</button></div>
                       </>
-                    ) : bill.items.map((line, idx) => (
+                    ) : <>
+                      {bill.items.map((line, idx) => (
                       <div key={`${bill.id}-${line.itemId}-${idx}`} className="flex items-center justify-between text-sm py-1">
                         <span className="text-[#14221d]">{line.name} <span className="text-xs font-mono text-[#5b6962] tabular-nums">×{line.qty}</span></span>
                         <span className="font-mono text-sm font-medium text-[#14221d] tabular-nums">₹{formatRupees(line.price * line.qty)}</span>
                       </div>
                     ))}
+                      <div className="mt-3 border-t border-dashed border-[#dfe5e0] pt-3 space-y-2 text-sm">
+                        <div className="flex justify-between"><span>Subtotal</span><b>₹{formatRupees(bill.total)}</b></div>
+                        {(bill.discount || 0) > 0 && <div className="flex justify-between text-[#a32d20]"><span>Discount</span><b>-₹{formatRupees(bill.discount || 0)}</b></div>}
+                        {(bill.advancePaid || 0) > 0 && <div className="flex justify-between text-[#1f6e43]"><span>Advance Paid</span><b>-₹{formatRupees(bill.advancePaid || 0)}</b></div>}
+                        <div className="flex justify-between border-t pt-2 font-bold"><span>Total Due</span><span>₹{formatRupees(Math.max(0, bill.total - (bill.discount || 0) - (bill.advancePaid || 0)))}</span></div>
+                      </div>
+                    </>}
                   </div>
                 )}
 
                 {/* Action Controls Row */}
                 <div className="pt-3 border-t border-[#edf0ed] flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={() => { const raw = window.prompt('Enter Discount amount (₹):', String(bill.discount || 0)); if (raw === null) return; const amount = Number(raw.replace(/[,₹ ]/g, '')); if (!Number.isFinite(amount) || amount < 0 || amount > bill.total) { onNotify('Enter a valid discount not exceeding the subtotal.'); return; } onUpdateBillAmounts(bill.id, { discount: Math.round(amount * 100) / 100, advancePaid: bill.advancePaid || 0 }); }} className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#dfe5e0] bg-white text-xs font-semibold text-[#173b32]">Discount</button>
+                  <button type="button" onClick={() => { const raw = window.prompt('Enter Advance Paid amount (₹):', String(bill.advancePaid || 0)); if (raw === null) return; const amount = Number(raw.replace(/[,₹ ]/g, '')); if (!Number.isFinite(amount) || amount < 0 || amount > Math.max(0, bill.total - (bill.discount || 0))) { onNotify('Enter a valid advance not exceeding the remaining bill amount.'); return; } onUpdateBillAmounts(bill.id, { discount: bill.discount || 0, advancePaid: Math.round(amount * 100) / 100 }); }} className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#dfe5e0] bg-white text-xs font-semibold text-[#173b32]">Advance Paid</button>
                   <button type="button" onClick={() => { setExpandedBillId(bill.id); setEditingBillId(bill.id); setEditingItems(bill.items.map((line) => ({ ...line }))); setQuantityDrafts({}); setPriceDrafts({}); }} className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#dfe5e0] bg-white text-xs font-semibold text-[#173b32]">Edit Bill</button>
                   <button
                     type="button"
