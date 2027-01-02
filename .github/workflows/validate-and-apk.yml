@@ -9,6 +9,7 @@ on:
       - food-bill-native-pdf-share-icon-fix
       - food-bill-history-pdf-share-formats
       - food-bill-single-room-bill-recent-order
+      - discount-advance-bill-options
       - main
       - feature/shared-email-password-login
   workflow_dispatch:
