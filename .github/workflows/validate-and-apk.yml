@@ -1,4 +1,4 @@
-name: Validate and Build Hotel Aries Billing
+name: Validate and Build Hotel Aries Billing # discount-advance-build-check
 on:
   push:
     branches:
