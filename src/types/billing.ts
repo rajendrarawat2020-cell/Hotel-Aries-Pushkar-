@@ -52,6 +52,8 @@ export interface SavedBill {
   createdAt: string;
   items: CartLine[];
   total: number;
+  discount?: number;
+  advancePaid?: number;
   status: BillStatus;
   hotelName?: string;
   recentOrders?: RecentOrder[];
