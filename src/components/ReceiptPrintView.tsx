@@ -58,9 +58,11 @@ export const ReceiptPrintView: React.FC<ReceiptPrintViewProps> = ({ bill }) => {
         </tbody>
       </table>
 
-      <div className="flex justify-between items-baseline border-t border-black pt-2 text-base font-bold">
-        <span>TOTAL</span>
-        <span className="font-mono">₹{formatRupees(bill.total)}</span>
+      <div className="border-t border-black pt-2 text-xs space-y-1">
+        <div className="flex justify-between"><span>Subtotal</span><span>₹{formatRupees(bill.total)}</span></div>
+        {(bill.discount || 0) > 0 && <div className="flex justify-between"><span>Discount</span><span>-₹{formatRupees(bill.discount || 0)}</span></div>}
+        {(bill.advancePaid || 0) > 0 && <div className="flex justify-between"><span>Advance Paid</span><span>-₹{formatRupees(bill.advancePaid || 0)}</span></div>}
+        <div className="flex justify-between items-baseline pt-1 text-base font-bold"><span>TOTAL DUE</span><span className="font-mono">₹{formatRupees(Math.max(0, bill.total - (bill.discount || 0) - (bill.advancePaid || 0)))}</span></div>
       </div>
 
       <div className="border-t border-dotted border-black mt-2" />
