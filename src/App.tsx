@@ -846,7 +846,8 @@ export default function App() {
             onToggleBillStatus={handleToggleBillStatus}
             onReopenBill={handleReopenBill}
             onDeleteBill={handleDeleteBill}
-            onUpdateBill={(billId, items) => setState((prev) => ({ ...prev, bills: prev.bills.map((bill) => bill.id === billId ? { ...bill, items, total: items.reduce((sum, line) => sum + line.price * line.qty, 0) } : bill) }))}
+            onUpdateBill={(billId, items) => setState((prev) => ({ ...prev, bills: prev.bills.map((bill) => bill.id === billId ? { ...bill, items, total: items.reduce((sum, line) => sum + line.price * line.qty, 0), discount: Math.min(bill.discount || 0, items.reduce((sum, line) => sum + line.price * line.qty, 0)), advancePaid: Math.min(bill.advancePaid || 0, Math.max(0, items.reduce((sum, line) => sum + line.price * line.qty, 0) - (bill.discount || 0))) } : bill) }))}
+            onUpdateBillAmounts={(billId, amounts) => setState((prev) => ({ ...prev, bills: prev.bills.map((bill) => bill.id === billId ? { ...bill, ...amounts } : bill) }))}
             onPrintBill={handlePrintBill}
             hotelName={activeHotel?.name || 'Hotel Aries Pushkar'}
             onNotify={notify}
