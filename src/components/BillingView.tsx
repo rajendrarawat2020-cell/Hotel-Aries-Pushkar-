@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Share } from '@capacitor/share';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import {
   MessageCircle,
+  ContactRound,
   Minus,
   Plus,
   Pencil,
@@ -26,6 +27,10 @@ import {
 import { ConfirmDialog } from './ConfirmDialog';
 import { PdfPreview } from './PdfPreview';
 
+interface ContactPickerResult { name: string; phone: string; }
+interface ContactPickerPlugin { pickContact(): Promise<ContactPickerResult>; }
+const ContactPicker = registerPlugin<ContactPickerPlugin>('ContactPicker');
+
 interface BillingViewProps {
   rooms: Room[];
   activeRoom: Room;
@@ -37,10 +42,10 @@ interface BillingViewProps {
   onChangeActiveRoom: (roomId: string) => void;
   onUpdateRoomGuest: (roomId: string, guestName: string, guestPhone: string) => void;
   onAddItemToCart: (item: MenuItem) => void;
-  onUpdateCartQty: (itemId: string, qty: number) => void;
+  onUpdateCartQty: (itemId: string, qty: number, relative?: boolean) => void;
   onRemoveCartItem: (itemId: string) => void;
   onClearCart: () => void;
-  onSaveBill: () => void;
+  onSaveBill: (guestName?: string, guestPhone?: string) => void;
   onPrintBill: (bill: PrintableBillData) => void;
   onNotify: (message: string) => void;
   hotelAccounts: HotelAccount[];
@@ -85,6 +90,28 @@ export const BillingView: React.FC<BillingViewProps> = ({
   const [hotelError, setHotelError] = useState('');
   const [showPdfFormatOptions, setShowPdfFormatOptions] = useState(false);
   const [previewFormat, setPreviewFormat] = useState<'a4' | 'thermal' | null>(null);
+  // Keep text entry local while typing; commit once the field loses focus.
+  // This avoids parent/Firebase updates on every keystroke dropping characters.
+  const [guestNameDraft, setGuestNameDraft] = useState(activeRoom.guestName || '');
+  const [guestPhoneDraft, setGuestPhoneDraft] = useState(activeRoom.guestPhone || '');
+
+  // Ignore an accidental second tap that lands on the newly-rendered minus
+  // control immediately after the Add button changes into quantity controls.
+  const recentlyAddedAt = useRef<Map<string, number>>(new Map());
+  const handleAddMenuItem = (item: MenuItem) => {
+    recentlyAddedAt.current.set(item.id, Date.now());
+    onAddItemToCart(item);
+  };
+  const handleDecreaseMenuItem = (itemId: string) => {
+    const addedAt = recentlyAddedAt.current.get(itemId) || 0;
+    if (Date.now() - addedAt < 650) return;
+    onUpdateCartQty(itemId, -1, true);
+  };
+
+  useEffect(() => {
+    setGuestNameDraft(activeRoom.guestName || '');
+    setGuestPhoneDraft(activeRoom.guestPhone || '');
+  }, [activeRoom.id, activeRoom.guestName, activeRoom.guestPhone]);
 
   const qtyByItemId = useMemo(() => {
     const map = new Map<string, number>();
@@ -123,14 +150,39 @@ export const BillingView: React.FC<BillingViewProps> = ({
       billNumber,
       roomName: activeRoom.name,
       hotelName,
-      guestName: activeRoom.guestName,
-      guestPhone: activeRoom.guestPhone,
+      guestName: guestNameDraft.trim(),
+      guestPhone: guestPhoneDraft.trim(),
       createdAt: new Date().toISOString(),
       items: cart,
       total: totalAmount,
     }),
-    [billNumber, activeRoom.name, activeRoom.guestName, activeRoom.guestPhone, cart, totalAmount, hotelName]
+    [billNumber, activeRoom.name, guestNameDraft, guestPhoneDraft, cart, totalAmount, hotelName]
   );
+
+  const handlePickGuestContact = async () => {
+    if (!Capacitor.isNativePlatform()) {
+      onNotify('Phone contacts picker is available in the Android app.');
+      return;
+    }
+    try {
+      const selected = await ContactPicker.pickContact();
+      const name = (selected.name || '').trim();
+      const phone = (selected.phone || '').replace(/[^+0-9]/g, '');
+      if (!name && !phone) {
+        onNotify('Selected contact has no name or mobile number.');
+        return;
+      }
+      setGuestNameDraft(name);
+      setGuestPhoneDraft(phone);
+      onUpdateRoomGuest(activeRoom.id, name, phone);
+      onNotify('Guest name and mobile number added from contacts.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (!/cancel|canceled|cancelled/i.test(message)) {
+        onNotify('Contacts could not be opened. Please allow contact access and try again.');
+      }
+    }
+  };
 
   const handleAddRoomRent = () => {
     const raw = window.prompt('Enter Room Rent amount (₹):');
@@ -177,8 +229,8 @@ export const BillingView: React.FC<BillingViewProps> = ({
       doc.setFont('helvetica', 'normal');
       doc.text('Room: ' + activeRoom.name, margin, y);
       y += lineHeight;
-      if (activeRoom.guestName) { doc.text('Guest: ' + activeRoom.guestName, margin, y, { maxWidth: width - margin * 2 }); y += lineHeight; }
-      if (activeRoom.guestPhone) { doc.text('Mobile: ' + activeRoom.guestPhone, margin, y); y += lineHeight; }
+      if (guestNameDraft.trim()) { doc.text('Guest: ' + guestNameDraft.trim(), margin, y, { maxWidth: width - margin * 2 }); y += lineHeight; }
+      if (guestPhoneDraft.trim()) { doc.text('Mobile: ' + guestPhoneDraft.trim(), margin, y); y += lineHeight; }
       doc.text('Date: ' + new Date().toLocaleString('en-IN'), margin, y, { maxWidth: width - margin * 2 });
       y += lineHeight + 2;
       doc.setLineDashPattern([1, 1], 0);
@@ -282,7 +334,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => onUpdateCartQty(line.itemId, line.qty - 1)}
+                  onClick={() => onUpdateCartQty(line.itemId, -1, true)}
                   aria-label={`Decrease quantity of ${line.name}`}
                   className="min-h-[38px] min-w-[38px] rounded-lg border border-[#dfe5e0] bg-[#f5f6f2] text-[#14221d] flex items-center justify-center hover:bg-[#edf3ef] active:scale-95 transition-transform"
                 >
@@ -303,7 +355,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                 />
                 <button
                   type="button"
-                  onClick={() => onUpdateCartQty(line.itemId, line.qty + 1)}
+                  onClick={() => onUpdateCartQty(line.itemId, 1, true)}
                   aria-label={`Increase quantity of ${line.name}`}
                   className="min-h-[38px] min-w-[38px] rounded-lg border border-[#dfe5e0] bg-[#f5f6f2] text-[#14221d] flex items-center justify-center hover:bg-[#edf3ef] active:scale-95 transition-transform"
                 >
@@ -340,7 +392,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
             type="button"
             disabled={cart.length === 0}
             onClick={() => {
-              onSaveBill();
+              onSaveBill(guestNameDraft.trim(), guestPhoneDraft.trim());
               setMobileSheetOpen(false);
             }}
             className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#173b32] text-white text-sm font-semibold hover:bg-[#112c25] disabled:opacity-45 disabled:pointer-events-none active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap"
@@ -450,16 +502,31 @@ export const BillingView: React.FC<BillingViewProps> = ({
               <label htmlFor="billing-guest-name" className="block text-xs font-medium text-[#5b6962] mb-1">
                 {t.guestName}
               </label>
-              <input
-                id="billing-guest-name"
-                type="text"
-                value={activeRoom.guestName}
-                onChange={(e) =>
-                  onUpdateRoomGuest(activeRoom.id, e.target.value, activeRoom.guestPhone)
-                }
-                placeholder={t.guestNamePlaceholder}
-                className="w-full min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-white text-sm text-[#14221d] focus:outline-none focus:border-[#173b32]"
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  id="billing-guest-name"
+                  type="text"
+                  value={guestNameDraft}
+                  autoComplete="name"
+                  onChange={(e) => setGuestNameDraft(e.target.value)}
+                  onBlur={() => {
+                    if (guestNameDraft !== (activeRoom.guestName || '')) {
+                      onUpdateRoomGuest(activeRoom.id, guestNameDraft, guestPhoneDraft);
+                    }
+                  }}
+                  placeholder={t.guestNamePlaceholder}
+                  className="min-w-0 flex-1 w-full min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-white text-sm text-[#14221d] focus:outline-none focus:border-[#173b32]"
+                />
+                <button
+                  type="button"
+                  onClick={handlePickGuestContact}
+                  aria-label="Choose guest from phone contacts"
+                  title="Select guest from phone contacts"
+                  className="min-h-[44px] min-w-[46px] rounded-xl border border-[#dfe5e0] bg-[#f5f6f2] text-[#173b32] flex items-center justify-center hover:bg-[#edf3ef] active:scale-95 transition-transform"
+                >
+                  <ContactRound className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             <div>
@@ -469,10 +536,15 @@ export const BillingView: React.FC<BillingViewProps> = ({
               <input
                 id="billing-guest-phone"
                 type="tel"
-                value={activeRoom.guestPhone}
-                onChange={(e) =>
-                  onUpdateRoomGuest(activeRoom.id, activeRoom.guestName, e.target.value)
-                }
+                value={guestPhoneDraft}
+                inputMode="tel"
+                autoComplete="tel"
+                onChange={(e) => setGuestPhoneDraft(e.target.value)}
+                onBlur={() => {
+                  if (guestPhoneDraft !== (activeRoom.guestPhone || '')) {
+                    onUpdateRoomGuest(activeRoom.id, guestNameDraft, guestPhoneDraft);
+                  }
+                }}
                 placeholder={t.guestPhonePlaceholder}
                 className="w-full min-h-[44px] px-3 rounded-xl border border-[#dfe5e0] bg-white text-sm text-[#14221d] font-mono focus:outline-none focus:border-[#173b32]"
               />
@@ -583,7 +655,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                     {qty === 0 ? (
                       <button
                         type="button"
-                        onClick={() => onAddItemToCart(item)}
+                        onClick={() => handleAddMenuItem(item)}
                         className="min-h-[44px] px-4 rounded-xl bg-[#173b32] text-white text-xs font-semibold hover:bg-[#112c25] active:scale-95 transition-all inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -593,7 +665,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
-                          onClick={() => onUpdateCartQty(item.id, qty - 1)}
+                          onClick={() => handleDecreaseMenuItem(item.id)}
                           aria-label={`Remove one ${item.name}`}
                           className="min-h-[44px] min-w-[40px] rounded-xl bg-white border border-[#173b32]/25 text-[#173b32] flex items-center justify-center hover:bg-[#edf3ef] active:scale-95 transition-transform"
                         >
@@ -604,7 +676,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                         </span>
                         <button
                           type="button"
-                          onClick={() => onUpdateCartQty(item.id, qty + 1)}
+                          onClick={() => onUpdateCartQty(item.id, 1, true)}
                           aria-label={`Add one more ${item.name}`}
                           className="min-h-[44px] min-w-[40px] rounded-xl bg-[#173b32] text-white flex items-center justify-center hover:bg-[#112c25] active:scale-95 transition-transform"
                         >

@@ -56,27 +56,31 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
     setStatus('Checking cloud data…');
     const ref = doc(db, 'users', user.uid, 'hotels', activeHotelId);
     const unsubscribe = onSnapshot(ref, async (snapshot) => {
-      if (snapshot.metadata.fromCache) return;
+      // Ignore local pending-write echoes; they can cause the sync label to
+      // flicker while a save is still being acknowledged by Firestore.
+      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
       if (snapshot.exists()) {
         const remote = snapshot.data().state as HotelAriesState | undefined;
         if (remote && Array.isArray(remote.rooms) && Array.isArray(remote.bills) && Array.isArray(remote.menu)) {
           if (firstSnapshotRef.current) {
             firstSnapshotRef.current = false;
             const local = latestState.current;
-            const merged = mergeBackupIntoState(remote, {
+            const merged = mergeBackupIntoState(local, {
               app: 'Hotel Aries Food Billing',
               version: 2,
               exportedAt: new Date().toISOString(),
-              rooms: local.rooms,
-              categoriesOrder: local.categoriesOrder || [],
-              menu: local.menu,
-              drafts: local.drafts || {},
-              bills: local.bills,
+              rooms: remote.rooms,
+              categoriesOrder: remote.categoriesOrder || [],
+              menu: remote.menu,
+              drafts: remote.drafts || {},
+              bills: remote.bills,
               nextBillSeq: local.nextBillSeq || 1001,
+              deletedRoomIds: local.deletedRoomIds || [],
+              deletedBillIds: local.deletedBillIds || [],
             });
             const mergedJson = JSON.stringify(merged);
             lastCloudJson.current = mergedJson;
-            setState(merged);
+            if (mergedJson !== JSON.stringify(local)) setState(merged);
             if (mergedJson !== JSON.stringify(remote)) {
               try {
                 await setDoc(ref, { state: merged, updatedAt: serverTimestamp() });
@@ -88,10 +92,40 @@ export function CloudSync({ state, setState, activeHotelId }: Props) {
               setStatus('Synced');
             }
           } else {
+            // Merge every server snapshot with the latest local tombstones. This prevents
+            // a stale device snapshot from restoring rooms or bills deleted elsewhere.
+            const local = latestState.current;
+            const localHasUnsyncedChanges = JSON.stringify(local) !== lastCloudJson.current;
+            const mergedBase = mergeBackupIntoState(local, {
+              app: 'Hotel Aries Food Billing',
+              version: 2,
+              exportedAt: new Date().toISOString(),
+              rooms: remote.rooms,
+              categoriesOrder: remote.categoriesOrder || [],
+              menu: remote.menu,
+              // Do not let an older cloud snapshot overwrite a draft being edited
+              // locally. When local is clean, accept remote drafts for other devices.
+              drafts: localHasUnsyncedChanges ? (local.drafts || {}) : (remote.drafts || {}),
+              bills: remote.bills,
+              nextBillSeq: remote.nextBillSeq || 1001,
+              deletedRoomIds: remote.deletedRoomIds || [],
+              deletedBillIds: remote.deletedBillIds || [],
+            });
+            const merged = mergedBase;
             const remoteJson = JSON.stringify(remote);
-            lastCloudJson.current = remoteJson;
-            setState(remote);
-            setStatus('Synced');
+            const mergedJson = JSON.stringify(merged);
+            lastCloudJson.current = mergedJson;
+            if (mergedJson !== JSON.stringify(local)) setState(merged);
+            if (mergedJson !== remoteJson) {
+              try {
+                await setDoc(ref, { state: merged, updatedAt: serverTimestamp() });
+                setStatus('Deletion and device data synced');
+              } catch (error) {
+                setStatus(error instanceof Error ? error.message : 'Cloud merge save failed');
+              }
+            } else {
+              setStatus('Synced');
+            }
           }
         } else {
           setStatus('Cloud data format is invalid');
