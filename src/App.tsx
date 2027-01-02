@@ -489,6 +489,8 @@ export default function App() {
           guestPhone: finalGuestPhone,
           items,
           total,
+          discount: Math.min(latestBill.discount || 0, total),
+          advancePaid: Math.min(latestBill.advancePaid || 0, Math.max(0, total - Math.min(latestBill.discount || 0, total))),
           status: 'unpaid',
           recentOrders,
           hotelName: activeHotel?.name || latestBill.hotelName || 'Hotel Aries Pushkar',
