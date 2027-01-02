@@ -205,85 +205,64 @@ export const BillingView: React.FC<BillingViewProps> = ({
   const handleShareBillPdf = async (format: 'a4' | 'thermal') => {
     if (cart.length === 0) return;
     try {
+      // Render the exact element shown in PdfPreview. Do not create a second
+      // receipt layout: the exported PDF is a snapshot of the user's preview.
+      const previewPaper = document.getElementById('bill-preview-paper');
+      if (!previewPaper) throw new Error('Bill preview is not ready.');
+      const { default: html2canvas } = await import('html2canvas');
       const { jsPDF } = await import('jspdf');
-      const isThermal = format === 'thermal';
-      const width = isThermal ? 80 : 210;
-      const margin = isThermal ? 5 : 14;
-      const lineHeight = isThermal ? 5 : 7;
-      const itemNameWidth = isThermal ? 42 : 115;
-      const estimatedHeight = isThermal ? Math.max(165, 125 + cart.length * 13) : 297;
-      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: isThermal ? [80, estimatedHeight] : 'a4' });
-      let y = isThermal ? 9 : 18;
-      const right = width - margin;
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(isThermal ? 12 : 17);
-      doc.text(hotelName || 'Food Bill', width / 2, y, { align: 'center', maxWidth: width - margin * 2 });
-      y += isThermal ? 7 : 10;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(isThermal ? 8 : 10);
-      doc.text('FOOD & ROOM SERVICE BILL', width / 2, y, { align: 'center' });
-      y += lineHeight + 1;
-      doc.setFont('helvetica', 'bold');
-      doc.text('Bill No: ' + billNumber, margin, y);
-      y += lineHeight;
-      doc.setFont('helvetica', 'normal');
-      doc.text('Room: ' + activeRoom.name, margin, y);
-      y += lineHeight;
-      if (guestNameDraft.trim()) { doc.text('Guest: ' + guestNameDraft.trim(), margin, y, { maxWidth: width - margin * 2 }); y += lineHeight; }
-      if (guestPhoneDraft.trim()) { doc.text('Mobile: ' + guestPhoneDraft.trim(), margin, y); y += lineHeight; }
-      doc.text('Date: ' + new Date().toLocaleString('en-IN'), margin, y, { maxWidth: width - margin * 2 });
-      y += lineHeight + 2;
-      doc.setLineDashPattern([1, 1], 0);
-      doc.line(margin, y, right, y);
-      y += lineHeight;
-      doc.setFont('helvetica', 'bold');
-      doc.text('ITEM', margin, y);
-      doc.text('QTY', isThermal ? width - 25 : width - 48, y, { align: 'right' });
-      doc.text('AMOUNT', right, y, { align: 'right' });
-      y += 3;
-      doc.line(margin, y, right, y);
-      y += lineHeight;
-      doc.setFont('helvetica', 'normal');
-      for (const item of cart) {
-        const names = doc.splitTextToSize(item.name, itemNameWidth);
-        doc.text(names, margin, y);
-        doc.text(String(item.qty), isThermal ? width - 25 : width - 48, y, { align: 'right' });
-        doc.text('Rs ' + formatRupees(item.price * item.qty), right, y, { align: 'right' });
-        y += Math.max(lineHeight, names.length * (isThermal ? 4 : 5)) + 2;
+      const canvas = await html2canvas(previewPaper, {
+        scale: 2,
+        backgroundColor: '#ffffff',
+        useCORS: true,
+        logging: false,
+        windowWidth: previewPaper.scrollWidth,
+        windowHeight: previewPaper.scrollHeight,
+      });
+      const image = canvas.toDataURL('image/jpeg', 0.96);
+      const pdfWidth = format === 'thermal' ? 80 : 210;
+      const margin = format === 'thermal' ? 0 : 0;
+      const contentWidth = pdfWidth - margin * 2;
+      const contentHeight = canvas.height * contentWidth / canvas.width;
+      const doc = format === 'thermal'
+        ? new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, Math.max(100, contentHeight)] })
+        : new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+      if (format === 'thermal') {
+        doc.addImage(image, 'JPEG', margin, 0, contentWidth, contentHeight, undefined, 'FAST');
+      } else {
+        const pageHeight = 297;
+        const pxPerMm = canvas.width / contentWidth;
+        const sliceHeightPx = Math.floor(pageHeight * pxPerMm);
+        let offsetY = 0;
+        let page = 0;
+        while (offsetY < canvas.height) {
+          if (page > 0) doc.addPage('a4', 'portrait');
+          const currentSliceHeight = Math.min(sliceHeightPx, canvas.height - offsetY);
+          const slice = document.createElement('canvas');
+          slice.width = canvas.width;
+          slice.height = currentSliceHeight;
+          const context = slice.getContext('2d');
+          if (!context) throw new Error('Could not prepare PDF page.');
+          context.drawImage(canvas, 0, offsetY, canvas.width, currentSliceHeight, 0, 0, canvas.width, currentSliceHeight);
+          const sliceImage = slice.toDataURL('image/jpeg', 0.96);
+          const sliceHeightMm = currentSliceHeight / pxPerMm;
+          doc.addImage(sliceImage, 'JPEG', 0, 0, contentWidth, sliceHeightMm, undefined, 'FAST');
+          offsetY += currentSliceHeight;
+          page += 1;
+        }
       }
-      y += 2;
-      doc.line(margin, y, right, y);
-      y += lineHeight + 2;
-      doc.setLineDashPattern([1, 1], 0);
-      doc.line(margin, y, right, y);
-      y += lineHeight + 2;
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(isThermal ? 10 : 14);
-      doc.text('Total Amount: Rs ' + formatRupees(totalAmount), width / 2, y, { align: 'center' });
-      y += lineHeight + 2;
-      doc.setLineDashPattern([1, 1], 0);
-      doc.line(margin, y, right, y);
-      y += lineHeight + 2;
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(isThermal ? 9 : 11);
-      doc.text('UNPAID', width / 2, y, { align: 'center' });
-      y += lineHeight + 2;
-      doc.setLineDashPattern([1, 1], 0);
-      doc.line(margin, y, right, y);
-      y += lineHeight + 2;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(isThermal ? 9 : 11);
-      doc.text('Have a great stay!', width / 2, y, { align: 'center' });
-      const fileName = 'Food-Bill-Room-' + activeRoom.name.replace(/[^a-z0-9-_]/gi, '-') + (isThermal ? '-thermal' : '-A4') + '.pdf';
+
+      const fileName = 'Food-Bill-Room-' + activeRoom.name.replace(/[^a-z0-9-_]/gi, '-') + (format === 'thermal' ? '-thermal' : '-A4') + '.pdf';
       const pdfData = doc.output('datauristring').split(',')[1];
       const savedFile = await Filesystem.writeFile({ path: fileName, data: pdfData, directory: Directory.Cache, recursive: true });
       await Share.share({
         title: 'Food Bill',
         text: hotelName + ' · Room ' + activeRoom.name + ' · Total ₹' + formatRupees(totalAmount),
         files: [savedFile.uri],
-        dialogTitle: isThermal ? 'Share Thermal Receipt PDF' : 'Share A4 PDF',
+        dialogTitle: format === 'thermal' ? 'Share Thermal Receipt PDF' : 'Share A4 PDF',
       });
-      onNotify('PDF ready to share.');
+      onNotify('Preview-matched PDF ready to share.');
     } catch (error) {
       console.error('PDF sharing failed', error);
       onNotify('PDF could not be shared. Please try again.');
